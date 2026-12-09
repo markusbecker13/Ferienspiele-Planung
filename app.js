@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-11-15-8zk';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-09-8zl';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -901,6 +901,30 @@ function zeigePasswortWechselDialog(pflicht){
   });
 }
 
+// Startcode fuer die erste PIN einmalig anzeigen (Audit F7)
+function zeigeStartcode(name, code, gueltigBis){
+  let bis = '';
+  try{ bis = new Date(gueltigBis).toLocaleDateString('de-DE'); }catch(e){}
+  return new Promise(function(fertig){
+    kdDialog(
+      '<h3 style="margin:0 0 8px 0;">Startcode</h3>' +
+      '<p class="dlg-text">Startcode für <strong>' + escapeHtml(name) + '</strong>. Er wird nur jetzt angezeigt, gilt bis ' + escapeHtml(bis) + ' und nur einmal. Gib ihn persönlich oder am Telefon weiter, nicht per Gruppe oder E-Mail. Damit legt ' + escapeHtml(name) + ' beim ersten Anmelden die eigene PIN fest.</p>' +
+      '<div style="font-family:monospace; font-size:1.5rem; letter-spacing:2px; text-align:center; background:#FAF7F0; border:1px solid var(--line,#e5dfd3); border-radius:8px; padding:12px; margin:0 0 12px 0; user-select:all;">' + escapeHtml(code) + '</div>' +
+      '<div class="dlg-knoepfe"><button type="button" class="btn" id="kdStartcodeOk">Habe ich notiert</button></div>',
+      function(ov, zu){
+        document.getElementById('kdStartcodeOk').addEventListener('click', function(){ zu(); fertig(); });
+        document.getElementById('kdStartcodeOk').focus();
+      }
+    );
+  });
+}
+function pinStatusText(x){
+  if(x.pin_gesperrt) return '⛔ PIN gesperrt (zu viele Fehlversuche) – zurücksetzen, dann neuen Startcode erzeugen';
+  if(x.pin_gesetzt) return 'PIN gesetzt';
+  if(x.startcode_gueltig_bis && new Date(x.startcode_gueltig_bis) > new Date()) return 'Startcode ausgegeben, gültig bis ' + new Date(x.startcode_gueltig_bis).toLocaleDateString('de-DE');
+  return 'noch keine PIN – Startcode erzeugen';
+}
+
 // Einmalpasswort einmalig anzeigen
 function zeigeEinmalPasswort(titel, name, pw){
   return new Promise(function(fertig){
@@ -1279,7 +1303,7 @@ if(urlNewsletter){
     const pin = document.getElementById('prPinNeu').value.trim();
     const pinWdh = document.getElementById('prPinNeuWdh').value.trim();
     errEl.textContent = '';
-    if(!/^[0-9]{4,6}$/.test(pin)){ errEl.textContent = 'Bitte eine PIN aus 4 bis 6 Ziffern vergeben.'; return; }
+    if(!/^[0-9]{6}$/.test(pin)){ errEl.textContent = 'Bitte eine PIN aus genau 6 Ziffern vergeben.'; return; }
     if(pin !== pinWdh){ errEl.textContent = 'Die beiden PINs stimmen nicht überein.'; return; }
     btn.disabled = true;
     try{
@@ -1860,6 +1884,7 @@ async function zeigeTeamPinSchritt(personId, statusSchonBekannt, pinSchonGesetzt
   teamIdPendingPersonId = personId;
   const pinErrEl = document.getElementById('teamIdPinError');
   pinErrEl.textContent = '';
+  document.getElementById('teamIdStartcode').value = '';
   document.getElementById('teamIdPinNeu').value = '';
   document.getElementById('teamIdPinNeuWdh').value = '';
   document.getElementById('teamIdPinEingabe').value = '';
@@ -1900,9 +1925,11 @@ document.getElementById('teamIdPinBestaetigenBtn').addEventListener('click', asy
     if(neuBereichSichtbar){
       const pin = document.getElementById('teamIdPinNeu').value.trim();
       const pinWdh = document.getElementById('teamIdPinNeuWdh').value.trim();
-      if(!/^[0-9]{4,6}$/.test(pin)){ pinErrEl.textContent = 'Bitte eine PIN aus 4 bis 6 Ziffern vergeben.'; return; }
+      if(!/^[0-9]{6}$/.test(pin)){ pinErrEl.textContent = 'Bitte eine PIN aus genau 6 Ziffern vergeben.'; return; }
       if(pin !== pinWdh){ pinErrEl.textContent = 'Die beiden PINs stimmen nicht überein.'; return; }
-      pinErgebnis = await epCallOhneAktion({action:'person_pin_setzen', pass: currentAuthPass, personId: teamIdPendingPersonId, pin});
+      const startcode = document.getElementById('teamIdStartcode').value.trim();
+      if(!startcode){ pinErrEl.textContent = 'Bitte den Startcode von der Leitung eingeben.'; return; }
+      pinErgebnis = await epCallOhneAktion({action:'person_pin_setzen', pass: currentAuthPass, personId: teamIdPendingPersonId, pin, startcode});
     } else {
       const pin = document.getElementById('teamIdPinEingabe').value.trim();
       if(!pin){ pinErrEl.textContent = 'Bitte PIN eingeben.'; return; }
@@ -1982,6 +2009,7 @@ document.getElementById('mgIdWeiterBtn').addEventListener('click', async ()=>{
   const pinGesetzt = !!gefunden.pinGesetzt;
   mitgliedIdPending = gefunden.mitgliedId;
   document.getElementById('mgIdPinError').textContent = '';
+  document.getElementById('mgIdStartcode').value = '';
   document.getElementById('mgIdPinNeu').value = '';
   document.getElementById('mgIdPinNeuWdh').value = '';
   document.getElementById('mgIdPinEingabe').value = '';
@@ -2012,9 +2040,11 @@ document.getElementById('mgIdPinBestaetigenBtn').addEventListener('click', async
     if(neuBereichSichtbar){
       const pin = document.getElementById('mgIdPinNeu').value.trim();
       const pinWdh = document.getElementById('mgIdPinNeuWdh').value.trim();
-      if(!/^[0-9]{4,6}$/.test(pin)){ pinErrEl.textContent = 'Bitte eine PIN aus 4 bis 6 Ziffern vergeben.'; return; }
+      if(!/^[0-9]{6}$/.test(pin)){ pinErrEl.textContent = 'Bitte eine PIN aus genau 6 Ziffern vergeben.'; return; }
       if(pin !== pinWdh){ pinErrEl.textContent = 'Die beiden PINs stimmen nicht überein.'; return; }
-      pinErgebnis = await epCallOhneAktion({action:'mitglied_pin_setzen', pass: currentAuthPass, mitgliedId: mitgliedIdPending, pin});
+      const startcode = document.getElementById('mgIdStartcode').value.trim();
+      if(!startcode){ pinErrEl.textContent = 'Bitte den Startcode von der Leitung eingeben.'; return; }
+      pinErgebnis = await epCallOhneAktion({action:'mitglied_pin_setzen', pass: currentAuthPass, mitgliedId: mitgliedIdPending, pin, startcode});
     } else {
       const pin = document.getElementById('mgIdPinEingabe').value.trim();
       if(!pin){ pinErrEl.textContent = 'Bitte PIN eingeben.'; return; }
@@ -3054,11 +3084,11 @@ function vwPersZeileHtml(p, zgs){
     '<div style="flex:1; min-width:180px;"><strong>' + escapeHtml(name) + '</strong>' +
     (aktAnz>1 ? ' <span style="font-size:0.8rem; color:#6b3fa0;">· ' + aktAnz + ' Zugehörigkeiten gleichzeitig</span>' : '') + '<br>' +
     (zgs.length ? zgs.map(vwZgBadge).join('') : '<span style="font-size:0.85rem; color:#7a7266;">keine passende Zugehörigkeit</span>') + '<br>' +
-    '<span style="font-size:0.8rem; color:#7a7266;">' + (p.pin_gesetzt ? 'PIN gesetzt' : 'noch keine PIN (hat sich noch nie angemeldet)') + '</span></div>' +
+    '<span style="font-size:0.8rem; color:' + (p.pin_gesperrt ? '#b3261e' : '#7a7266') + ';">' + escapeHtml(pinStatusText(p)) + '</span></div>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
     '<button class="btn ghost vwZgToggle" type="button" data-id="' + escapeHtml(p.id) + '">🏷 Zugehörigkeiten</button>' +
     '<button class="btn ghost vwPersEdit" type="button" data-id="' + escapeHtml(p.id) + '">✏️ Bearbeiten</button>' +
-    (p.pin_gesetzt ? '<button class="btn ghost vwPersPinReset" type="button" data-id="' + escapeHtml(p.id) + '" data-name="' + escapeHtml(name) + '">PIN zurücksetzen</button>' : '') +
+    ((p.pin_gesetzt || p.pin_gesperrt) ? '<button class="btn ghost vwPersPinReset" type="button" data-id="' + escapeHtml(p.id) + '" data-name="' + escapeHtml(name) + '">PIN zurücksetzen</button>' : '<button class="btn ghost vwPersStartcode" type="button" data-id="' + escapeHtml(p.id) + '" data-name="' + escapeHtml(name) + '">🔑 Startcode erzeugen</button>') +
     '<button class="btn ghost vwPersDel" type="button" data-id="' + escapeHtml(p.id) + '">🗑 Löschen</button>' +
     '</div>' +
     '<div class="vwZgPanel" id="vwZgPanel_' + escapeHtml(p.id) + '" style="display:' + (offen?'block':'none') + '; width:100%;">' + (offen ? vwZgPanelHtml(p.id) : '') + '</div>' +
@@ -3298,14 +3328,23 @@ document.getElementById('vwPersonenInhalt').addEventListener('click', async (ev)
     }catch(e){ statusEl.textContent = '⚠️ '+e.message; }
     return;
   }
+  const scBtn = ev.target.closest('.vwPersStartcode');
+  if(scBtn){
+    try{
+      const res = await epCallOhneAktion({action:'admin_person_startcode', pass: currentAuthPass, personId: scBtn.dataset.id});
+      await zeigeStartcode(scBtn.dataset.name, res.startcode, res.gueltigBis);
+      await renderVwPersonen();
+    }catch(e){ document.getElementById('vwPersStatus').textContent = '⚠️ '+e.message; }
+    return;
+  }
   const btn = ev.target.closest('.vwPersPinReset');
   if(!btn) return;
   const personId = btn.dataset.id, name = btn.dataset.name;
-  if(!(await bestaetigen(`PIN von ${name} wirklich zurücksetzen? Die Person muss sich beim nächsten Anmelden eine neue PIN vergeben.`))) return;
+  if(!(await bestaetigen(`PIN von ${name} wirklich zurücksetzen? Danach erzeugst du hier einen neuen Startcode, mit dem die Person eine neue PIN festlegt.`))) return;
   try{
     await epCallOhneAktion({action:'admin_person_pin_zuruecksetzen', pass: currentAuthPass, personId});
     await renderVwPersonen();
-    document.getElementById('vwPersStatus').textContent = `PIN von ${name} wurde zurückgesetzt.`;
+    document.getElementById('vwPersStatus').textContent = `PIN von ${name} wurde zurückgesetzt. Jetzt „Startcode erzeugen“ klicken und den Code persönlich weitergeben.`;
   }catch(e){
     alert('Fehler beim Zurücksetzen: '+e.message);
   }
@@ -7713,10 +7752,10 @@ async function ladeMgListe(){
   if(mgCache.length===0){ el.innerHTML = '<p style="color:#7a7266; margin:0;">Noch keine Mitglieder angelegt.</p>'; return; }
   el.innerHTML = mgCache.map(m=>`
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid #e5ddd0; font-size:0.85rem;">
-      <span>${escapeHtml(m.name)}${m.ist_vorstand ? ' <span style="color:#7a7266;">★ Vorstand</span>' : ''}<br><span style="color:#7a7266; font-size:0.8rem;">${escapeHtml(m.email)}${m.pin_hash ? ' · PIN gesetzt' : ' · noch keine PIN'}</span></span>
+      <span>${escapeHtml(m.name)}${m.ist_vorstand ? ' <span style="color:#7a7266;">★ Vorstand</span>' : ''}<br><span style="color:#7a7266; font-size:0.8rem;">${escapeHtml(m.email)}${' · ' + escapeHtml(pinStatusText(m))}</span></span>
       <span style="display:flex; gap:6px; white-space:nowrap; flex-wrap:wrap;">
         <button class="btn ghost mgBearbeitenBtn" data-id="${escapeHtml(m.id)}" style="padding:2px 8px; font-size:0.78rem;">Bearbeiten</button>
-        ${m.pin_hash ? `<button class="btn ghost mgPinResetBtn" data-id="${escapeHtml(m.id)}" style="padding:2px 8px; font-size:0.78rem;">PIN zurücksetzen</button>` : ''}
+        ${(m.pin_gesetzt || m.pin_gesperrt) ? `<button class="btn ghost mgPinResetBtn" data-id="${escapeHtml(m.id)}" style="padding:2px 8px; font-size:0.78rem;">PIN zurücksetzen</button>` : `<button class="btn ghost mgStartcodeBtn" data-id="${escapeHtml(m.id)}" style="padding:2px 8px; font-size:0.78rem;">🔑 Startcode</button>`}
         <button class="btn ghost mgLoeschenBtn" data-id="${escapeHtml(m.id)}" style="padding:2px 8px; font-size:0.78rem;">Löschen</button>
       </span>
     </div>
@@ -7731,6 +7770,16 @@ async function ladeMgListe(){
       document.getElementById('mgIstVorstand').checked = !!m.ist_vorstand;
       document.getElementById('mgAbbrechenBtn').style.display = 'block';
       document.getElementById('mgStatus').textContent = '';
+    });
+  });
+  el.querySelectorAll('.mgStartcodeBtn').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const m = mgCache.find(x=>x.id===btn.dataset.id);
+      try{
+        const res = await epCallOhneAktion({action:'admin_mitglied_startcode', pass: currentAuthPass, id: btn.dataset.id});
+        await zeigeStartcode(m ? m.name : 'das Mitglied', res.startcode, res.gueltigBis);
+        await ladeMgListe();
+      }catch(e){ alert('Fehler: '+e.message); }
     });
   });
   el.querySelectorAll('.mgPinResetBtn').forEach(btn=>{
@@ -15696,10 +15745,10 @@ if(peKarteiPinResetBtn) peKarteiPinResetBtn.addEventListener('click', async ()=>
   if(!personId){ alert('Bitte zuerst oben eine Person aus der Kartei auswählen.'); return; }
   const person = personenKarteiCache.find(p=>p.id===personId);
   const label = person ? `${person.vorname} ${person.nachname}` : 'diese Person';
-  if(!(await bestaetigen(`PIN von ${label} wirklich zurücksetzen? Die Person muss sich beim nächsten Anmelden eine neue PIN vergeben.`))) return;
+  if(!(await bestaetigen(`PIN von ${label} wirklich zurücksetzen? Danach brauchst du unter Verwaltung → Personen einen neuen Startcode für die Person.`))) return;
   try{
     await epCallOhneAktion({action:'admin_person_pin_zuruecksetzen', pass: currentAuthPass, personId});
-    alert(`PIN von ${label} wurde zurückgesetzt.`);
+    alert(`PIN von ${label} wurde zurückgesetzt. Den Startcode erzeugst du unter Verwaltung → Personen.`);
   }catch(e){
     alert('Fehler beim Zurücksetzen: '+e.message);
   }
@@ -21437,7 +21486,7 @@ const ANLEITUNG_DATEN = {
     <p><strong>Admin (Verwaltung → Spiele):</strong> „+ Neues Spiel" legt ein Spiel direkt an (Titel und Kategorie sind Pflicht; Altersgruppe, Teilnehmerzahl, Material und Ort sind optional). Offene Vorschläge lassen sich veröffentlichen, vorher bearbeiten oder mit optionalem Grund ablehnen. Veröffentlichte Spiele im Katalog können bearbeitet oder gelöscht werden.</p>` },
 
   anmelden: { titel: 'Anmelden & PIN vergessen', modul: null, adminOnly: false, html: `
-    <p><strong>Team und Mitglieder:</strong> Zuerst das gemeinsame Passwort, dann den eigenen Namen eintippen (es gibt keine Namensliste; die Leitung legt dich vorher in der Kartei an) und die persönliche PIN (4–6 Ziffern). Bei der ersten Anmeldung legst du die PIN selbst fest. Danach merkt sich das Gerät, wer du bist: nach „Abmelden" genügt beim nächsten Mal das gemeinsame Passwort. Mit „Ich bin jemand anderes" (Team) bzw. „Andere Person wählen" (Mitglieder) vergisst das Gerät dich wieder.</p>
+    <p><strong>Team und Mitglieder:</strong> Zuerst das gemeinsame Passwort, dann den eigenen Namen eintippen (es gibt keine Namensliste; die Leitung legt dich vorher in der Kartei an) und die persönliche PIN. Bei der ersten Anmeldung brauchst du einen Startcode, den du persönlich von der Leitung bekommst, und legst damit deine PIN (6 Ziffern) selbst fest. Ältere PINs mit 4 oder 5 Ziffern gelten weiter. Nach dreimal hintereinander gesperrter PIN bleibt sie gesperrt, bis die Leitung sie zurücksetzt. Danach merkt sich das Gerät, wer du bist: nach „Abmelden" genügt beim nächsten Mal das gemeinsame Passwort. Mit „Ich bin jemand anderes" (Team) bzw. „Andere Person wählen" (Mitglieder) vergisst das Gerät dich wieder.</p>
     <p><strong>An einem fremden Gerät</strong> erst „Ich bin jemand anderes" bzw. „Andere Person wählen", dann „Abmelden" — sonst kommt die nächste Person mit dem gemeinsamen Passwort in dein Profil.</p>
     <p><strong>PIN vergessen?</strong> Im PIN-Schritt auf „PIN vergessen? Link per E-Mail anfordern" tippen. Ist für dich eine E-Mail-Adresse hinterlegt, kommt ein Link (60 Minuten gültig, nur einmal nutzbar, höchstens 3 pro Stunde; ggf. Spam-Ordner prüfen). Er führt zu „Neue PIN festlegen". Die App verrät bewusst nicht, ob eine Adresse hinterlegt ist. Ohne Adresse: bei der Leitung melden, die kann die PIN in „Verwaltung → Personen" zurücksetzen.</p>
     <p><strong>Admin:</strong> Anmeldung mit persönlichem Konto (siehe „Mein Konto &amp; Geräte"); „Auf diesem Gerät angemeldet bleiben" nur auf dem eigenen Gerät. <strong>Eltern:</strong> Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes.</p>` },

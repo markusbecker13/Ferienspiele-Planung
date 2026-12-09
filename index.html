@@ -11,7 +11,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-11-15-8zk">
+<meta name="app-version" content="2026-12-09-8zl">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -76,8 +76,8 @@
     <img class="locklogo" src="logo.png" alt="Stadtjugendwerk der AWO Erftstadt">
     <div id="prFormView">
       <h2>🔑 Neue PIN festlegen</h2>
-      <p style="color:#7a7266;">Lege hier eine neue PIN (4 bis 6 Ziffern) fest. Danach meldest du dich ganz normal mit Passwort, Namen und der neuen PIN an.</p>
-      <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="prPinNeu" placeholder="Neue PIN (4–6 Ziffern)" style="width:100%; margin-bottom:8px; box-sizing:border-box;">
+      <p style="color:#7a7266;">Lege hier eine neue PIN (6 Ziffern) fest. Danach meldest du dich ganz normal mit Passwort, Namen und der neuen PIN an.</p>
+      <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="prPinNeu" placeholder="Neue PIN (6 Ziffern)" style="width:100%; margin-bottom:8px; box-sizing:border-box;">
       <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="prPinNeuWdh" placeholder="PIN wiederholen" style="width:100%; margin-bottom:8px; box-sizing:border-box;">
       <button class="btn" id="prSpeichernBtn" style="width:100%;">PIN speichern</button>
       <div class="err" id="prError"></div>
@@ -270,9 +270,12 @@
     <div id="teamIdPinBereich" style="display:none;">
       <p id="teamIdPinWer" style="color:#7a7266;"></p>
       <div id="teamIdPinNeuBereich" style="display:none;">
-        <label>Neue PIN festlegen (4 Ziffern)</label>
+        <label for="teamIdStartcode">Startcode von der Leitung</label>
+        <p class="dp-hint" style="margin-top:0;">Den Startcode bekommst du persönlich von der Leitung. Er gilt 7 Tage und nur einmal.</p>
+        <input type="text" id="teamIdStartcode" placeholder="z. B. AB2C-DE3F" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" style="width:100%; margin-bottom:10px; text-transform:uppercase;">
+        <label>Neue PIN festlegen (6 Ziffern)</label>
         <p class="dp-hint" style="margin-top:0;">Merk sie dir gut — du brauchst sie wieder, sobald du dich auf einem anderen Gerät mit diesem Namen anmeldest.</p>
-        <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="teamIdPinNeu" placeholder="PIN (4 Ziffern)" style="width:100%; margin-bottom:8px;">
+        <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="teamIdPinNeu" placeholder="PIN (6 Ziffern)" style="width:100%; margin-bottom:8px;">
         <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="teamIdPinNeuWdh" placeholder="PIN wiederholen" style="width:100%; margin-bottom:8px;">
       </div>
       <div id="teamIdPinEingabeBereich" style="display:none;">
@@ -609,9 +612,12 @@
     <div id="mgIdPinBereich" style="display:none;">
       <p id="mgIdPinWer" style="color:#7a7266;"></p>
       <div id="mgIdPinNeuBereich" style="display:none;">
-        <label>Neue PIN festlegen (4 Ziffern)</label>
+        <label for="mgIdStartcode">Startcode von der Leitung</label>
+        <p class="dp-hint" style="margin-top:0;">Den Startcode bekommst du persönlich von der Leitung. Er gilt 7 Tage und nur einmal.</p>
+        <input type="text" id="mgIdStartcode" placeholder="z. B. AB2C-DE3F" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" style="width:100%; margin-bottom:10px; text-transform:uppercase;">
+        <label>Neue PIN festlegen (6 Ziffern)</label>
         <p class="dp-hint" style="margin-top:0;">Merk sie dir gut — du brauchst sie wieder, sobald du dich auf einem anderen Gerät mit diesem Namen anmeldest.</p>
-        <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="mgIdPinNeu" placeholder="PIN (4 Ziffern)" style="width:100%; margin-bottom:8px;">
+        <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="mgIdPinNeu" placeholder="PIN (6 Ziffern)" style="width:100%; margin-bottom:8px;">
         <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="mgIdPinNeuWdh" placeholder="PIN wiederholen" style="width:100%; margin-bottom:8px;">
       </div>
       <div id="mgIdPinEingabeBereich" style="display:none;">
@@ -867,7 +873,7 @@
     <!-- Unterbereich: Personen (Kartei: anlegen, PIN zurücksetzen) -->
     <div id="vwPersonenView" style="display:none;">
       <h2>👥 Personen</h2>
-      <p style="color:#7a7266;">Alle Personen der Kartei (Teamende). Neue Personen legt nur die Leitung an. Beim ersten Login tippt die Person ihren Namen und vergibt sich eine PIN.</p>
+      <p style="color:#7a7266;">Alle Personen der Kartei (Teamende). Neue Personen legt nur die Leitung an. Für den ersten Login erzeugst du hier einen Startcode und gibst ihn persönlich weiter. Damit legt die Person ihre PIN fest.</p>
       <div class="card" style="text-align:left;">
         <div class="dp-hint" style="margin-top:0;">Neue Person anlegen:</div>
         <div class="add-row" style="grid-template-columns:1fr 1fr auto;">

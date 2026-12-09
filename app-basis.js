@@ -2,17 +2,23 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-11-15-8zk';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-09-8zl';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '2.5.3';
+window.APP_VERSIONEN.anzeige = '2.6.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '2.6.0', kennung: '8zl', datum: '2026-12-09', punkte: [
+    ['neu', 'Die erste PIN f\u00fcr Teamende und Mitglieder gibt es nur noch mit einem Startcode, den die Leitung unter Verwaltung \u2192 Personen bzw. Sitzungen \u2192 Mitglieder erzeugt und pers\u00f6nlich weitergibt (7 Tage g\u00fcltig, einmal nutzbar).'],
+    ['geaendert', 'Neue PINs haben genau 6 Ziffern. Bestehende PINs mit 4 oder 5 Ziffern gelten weiter.'],
+    ['neu', 'Nach drei 15-Minuten-Sperren hintereinander bleibt eine PIN gesperrt, bis die Leitung sie zur\u00fccksetzt. Die Leitung bekommt dazu eine E-Mail.'],
+    ['behoben', 'Sicherheitspaket vom 08.12.2026 (Server): Sperren nach Fehlversuchen nicht mehr umgehbar, gemeinsame Passw\u00f6rter sperren nicht mehr alle, Geh\u00e4lter werden nur in der gew\u00e4hlten Aktion gel\u00f6scht, deutsches Datum, Mails von der eigenen Domain.'],
+  ] },
   { version: '2.5.3', kennung: '8zk', datum: '2026-11-15', punkte: [
     ['behoben', 'Bei ung\u00fcltiger oder abgelaufener Anmeldung (Antwort 401) halten Datenabgleich und Benachrichtigungsabfrage an, statt weiter alle paar Sekunden erfolglos beim Server anzuklopfen. Sie laufen von selbst weiter, sobald man sich neu anmeldet oder identifiziert.'],
     ['geaendert', 'Die Benachrichtigungsabfrage (Glocke) wird bei l\u00e4ngerer Nichtbenutzung seltener (alle 3 Minuten statt alle 45 Sekunden), wie der Datenabgleich.'],
