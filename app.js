@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-09-8zl';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-09-8zm';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -45,7 +45,7 @@ let newIds = new Set();
 var pushZielOffen = '';  // Ziel einer angeklickten Handy-Benachrichtigung, wartet auf die Anmeldung (siehe KLICK AUF EINE HANDY-BENACHRICHTIGUNG)
 var appEntsperrt = false;
 let userRole = 'team'; // 'admin' oder 'team' — steuert, ob Gruppen/Personal bearbeitbar sind
-let currentAuthPass = ''; // eingegebenes Passwort, wird an die Edge Function "eltern-portal" für Team/Admin-Aktionen mitgeschickt
+let currentAuthPass = ''; // Rollen-Token (rol1.) bzw. Admin-Zugriffstoken (adm1.), geht im Feld "pass" an die Edge Function "eltern-portal" (F3: nie mehr das Passwort selbst, außer einmal bei login_check)
 // currentAktionId: welche Aktion (Ferienfreizeit/Wochenendfahrt/Tagesausflug/
 // Gruppenstunde) aktuell bearbeitet wird — siehe Aktionen-Umbau. Wird von
 // epCall automatisch an jede Anfrage angehängt (siehe dort), muss also nicht
@@ -400,6 +400,144 @@ const DASHBOARD_KACHEL_LABEL = {
 //   "Angemeldet bleiben" aus -> sessionStorage (bis zum Schliessen, max. 8 h)
 // ===========================================================================
 const ADMIN_SITZUNG_KEY = 'adminSitzung';
+
+// ===========================================================================
+// F3 (12/2026): ROLLEN-TOKEN statt gemeinsamem Passwort im Browser.
+// Nach der Anmeldung mit einem gemeinsamen Passwort (Team, Mitglieder, Eltern,
+// Notweg Admin) liegt im Browser NUR noch ein signiertes Rollen-Token ("rol1."),
+// nie das Passwort. Es geht wie bisher im Feld "pass" an den Server.
+//   Team/Mitglieder/Eltern: localStorage, 14 Tage gleitend (Erneuerung beim
+//     Start und beim Zurueckkehren in die App), hoechstens 90 Tage.
+//   Gemeinsames Admin-Passwort: sessionStorage, 12 Stunden, keine Verlaengerung.
+// Alte Speicherung ("appPass") wird beim ersten Start einmal umgestellt und geloescht.
+// ===========================================================================
+const ROLLE_SITZUNG_KEY = 'rolleSitzung';
+const ROLLE_ERNEUERN_NACH_MS = 24 * 60 * 60 * 1000;
+let rolleSitzungBeendetFlag = false;
+let rolleErneuerungLaeuft = null;
+
+function rolleSitzungLesen(){
+  const speicher = [sessionStorage, localStorage];
+  for(let i = 0; i < speicher.length; i++){
+    try{
+      const roh = speicher[i].getItem(ROLLE_SITZUNG_KEY);
+      if(roh){
+        const o = JSON.parse(roh);
+        if(o && typeof o.token === 'string' && o.token.indexOf('rol1.') === 0 && typeof o.rolle === 'string') return {o: o, speicher: speicher[i]};
+      }
+    }catch(e){}
+  }
+  return null;
+}
+function altePasswortSpeicherungLoeschen(){
+  ['unlocked','appRole','appPass'].forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+}
+function rolleSitzungLoeschen(){
+  [sessionStorage, localStorage].forEach(function(s){ try{ s.removeItem(ROLLE_SITZUNG_KEY); }catch(e){} });
+  altePasswortSpeicherungLoeschen();
+}
+function rolleSitzungSpeichern(rolle, token, bis){
+  const ziel = rolle === 'admin' ? sessionStorage : localStorage;
+  const anderes = rolle === 'admin' ? localStorage : sessionStorage;
+  try{ anderes.removeItem(ROLLE_SITZUNG_KEY); }catch(e){}
+  try{ ziel.setItem(ROLLE_SITZUNG_KEY, JSON.stringify({rolle: rolle, token: token, bis: bis, geholt: Date.now()})); }catch(e){}
+  altePasswortSpeicherungLoeschen();
+}
+function rolleSitzungBeendet(hinweis){
+  if(rolleSitzungBeendetFlag) return;
+  rolleSitzungBeendetFlag = true;
+  rolleSitzungLoeschen();
+  try{ sessionStorage.setItem('lockHinweisPasswort', hinweis || 'Deine Anmeldung ist abgelaufen. Bitte gib das Passwort neu ein.'); }catch(e){}
+  location.reload();
+}
+// Token erneuern, wenn es aelter als 24 Stunden ist (nur Team/Mitglieder/Eltern).
+// Ohne Netz: still weiter mit dem bisherigen Token, solange es gilt.
+async function rolleTokenErneuernFallsNoetig(){
+  const s = rolleSitzungLesen();
+  if(!s || s.o.rolle === 'admin') return;
+  if(Date.now() - (s.o.geholt || 0) < ROLLE_ERNEUERN_NACH_MS) return;
+  if(rolleErneuerungLaeuft) return rolleErneuerungLaeuft;
+  rolleErneuerungLaeuft = (async function(){
+    try{
+      const res = await fetch(ELTERN_FUNCTION_URL, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'rolle_token_erneuern', pass: s.o.token})
+      });
+      const data = await res.json().catch(function(){ return {}; });
+      if(res.ok && data.ok && data.rolleToken){
+        rolleSitzungSpeichern(s.o.rolle, data.rolleToken, data.rolleTokenBis);
+        if(currentAuthPass === s.o.token) currentAuthPass = data.rolleToken;
+        return;
+      }
+      if(res.status === 401) rolleSitzungBeendet();
+    }catch(e){ /* kein Netz: bisheriges Token weiter nutzen */ }
+  })().finally(function(){ rolleErneuerungLaeuft = null; });
+  return rolleErneuerungLaeuft;
+}
+// Start mit gespeicherter Rollen-Sitzung
+async function rolleSitzungStart(){
+  const s = rolleSitzungLesen();
+  if(!s || !(s.o.bis > Date.now())){
+    rolleSitzungLoeschen();
+    try{ sessionStorage.setItem('lockHinweisPasswort', 'Deine Anmeldung ist abgelaufen. Bitte gib das Passwort neu ein.'); }catch(e){}
+    verdrahteLockscreen();
+    return;
+  }
+  userRole = s.o.rolle;
+  currentAuthPass = s.o.token;
+  const lock = document.getElementById('lockscreen');
+  lock.classList.add('lock-wartet');
+  await rolleTokenErneuernFallsNoetig();
+  lock.classList.remove('lock-wartet');
+  if(rolleSitzungBeendetFlag) return;
+  if(userRole === 'eltern'){
+    if(!currentAktionId){
+      lock.innerHTML = '<div class="lockbox"><p>Dieser Link ist unvollständig — bitte den vollständigen Eltern-Link vom Team verwenden.</p></div>';
+    } else {
+      unlockElternApp();
+    }
+  } else {
+    unlockApp();
+  }
+}
+// Umstellung: Passwort aus der alten Speicherung einmal gegen ein Token tauschen.
+async function altePasswortSpeicherungUmstellen(){
+  let pw = '';
+  try{ pw = localStorage.getItem('appPass') || ''; }catch(e){}
+  if(!pw){ altePasswortSpeicherungLoeschen(); verdrahteLockscreen(); return; }
+  const lock = document.getElementById('lockscreen');
+  lock.classList.add('lock-wartet');
+  try{
+    // direkt per fetch: laeuft beim Start, bevor alle Variablen weiter unten deklariert sind (TDZ)
+    const res = await fetch(ELTERN_FUNCTION_URL, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'login_check', pass: pw})
+    });
+    const json = await res.json().catch(function(){ return {}; });
+    lock.classList.remove('lock-wartet');
+    if(!res.ok) throw new Error(json.error || ('Fehler (' + res.status + ')'));
+    if(json && json.rolleToken && json.role){
+      rolleSitzungSpeichern(json.role, json.rolleToken, json.rolleTokenBis);
+      rolleSitzungStart();
+      return;
+    }
+    altePasswortSpeicherungLoeschen();
+    try{ sessionStorage.setItem('lockHinweisPasswort', 'Bitte melde dich neu an.'); }catch(e){}
+  }catch(e){
+    lock.classList.remove('lock-wartet');
+    const msg = String(e && e.message || '');
+    if(navigator.onLine === false || /failed to fetch|networkerror|load failed/i.test(msg)){
+      try{ sessionStorage.setItem('lockHinweisPasswort', 'Keine Verbindung zum Server. Bitte Internetverbindung prüfen und die Seite neu laden.'); }catch(err){}
+    } else {
+      altePasswortSpeicherungLoeschen();
+      try{ sessionStorage.setItem('lockHinweisPasswort', /zu viele/i.test(msg) ? msg : 'Bitte melde dich neu an.'); }catch(err){}
+    }
+  }
+  verdrahteLockscreen();
+}
+document.addEventListener('visibilitychange', function(){
+  if(document.visibilityState === 'visible' && rolleSitzungLesen()) rolleTokenErneuernFallsNoetig();
+});
 let adminKontoModus = false;      // true, solange ein persoenliches Konto angemeldet ist
 let adminZugriff = null;          // {token, bis} nur im Arbeitsspeicher
 let adminKontoInfo = null;        // {name, kontenVerwalter, ...}
@@ -431,8 +569,8 @@ function adminSitzungUebernehmen(a, merken){
   const anderes = merken ? sessionStorage : localStorage;
   try{ anderes.removeItem(ADMIN_SITZUNG_KEY); }catch(e){}
   try{ ziel.setItem(ADMIN_SITZUNG_KEY, JSON.stringify(o)); }catch(e){}
-  // Das alte gemeinsame Passwort liegt nach dem Wechsel nicht mehr im Browser.
-  ['unlocked','appRole','appPass'].forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+  // Das alte gemeinsame Passwort bzw. Rollen-Token liegt nach dem Wechsel nicht mehr im Browser.
+  rolleSitzungLoeschen();
   adminZugriff = {token: a.accessToken, bis: a.accessGueltigBis};
   adminKontoInfo = a.konto;
   adminKontoModus = true;
@@ -1318,22 +1456,12 @@ if(urlNewsletter){
   });
 } else if(adminSitzungLesen()){
   adminSitzungStart();
-} else if(localStorage.getItem('unlocked') === 'yes' && (storedRole==='admin' || storedRole==='team' || storedRole==='mitglied')){
-  userRole = storedRole;
-  currentAuthPass = localStorage.getItem('appPass') || '';
-  unlockApp();
-} else if(localStorage.getItem('unlocked') === 'yes' && storedRole==='eltern'){
-  userRole = 'eltern';
-  // SICHERHEITS-FIX (Audit 08/2026): Backend prüft "lookup"/"update" jetzt
-  // ebenfalls serverseitig gegen ELTERN_PASSWORD (vorher nur login_check).
-  // Das Passwort muss daher wie bei Admin/Team lokal gemerkt und bei jedem
-  // Aufruf mitgeschickt werden (siehe epCall).
-  currentAuthPass = localStorage.getItem('appPass') || '';
-  if(!currentAktionId){
-    document.getElementById('lockscreen').innerHTML = '<div class="lockbox"><p>Dieser Link ist unvollständig — bitte den vollständigen Eltern-Link vom Team verwenden.</p></div>';
-  } else {
-    unlockElternApp();
-  }
+} else if(rolleSitzungLesen()){
+  // F3: gemeinsames Passwort -> nur noch Rollen-Token im Browser
+  rolleSitzungStart();
+} else if(localStorage.getItem('unlocked') === 'yes' && storedRole && localStorage.getItem('appPass')){
+  // Umstellung von der alten Speicherung (Passwort im Browser)
+  altePasswortSpeicherungUmstellen();
 } else {
   verdrahteLockscreen();
 }
@@ -1381,6 +1509,9 @@ function verdrahteLockscreen(){
     zeigeAdminForm(true);
     document.getElementById('adminLoginError').textContent = hinweis;
   }
+  let hinweisPw = '';
+  try{ hinweisPw = sessionStorage.getItem('lockHinweisPasswort') || ''; sessionStorage.removeItem('lockHinweisPasswort'); }catch(e){}
+  if(hinweisPw && !hinweis) document.getElementById('lockError').textContent = hinweisPw;
 }
 async function tryUnlock(){
   // trim: beim Kopieren/Einfügen rutschen gern Leerzeichen am Rand mit — die waren nie Teil des Passworts.
@@ -1393,14 +1524,17 @@ async function tryUnlock(){
   document.getElementById('lockError').textContent = '';
   const submitBtn = document.getElementById('lockSubmit');
   if(submitBtn) submitBtn.disabled = true;
+  let rolleToken = '', rolleTokenBis = 0;
   try{
     // Admin/Team/Eltern: serverseitige Prüfung über die Edge Function
     // (login_check) — kein Passwort-Fingerabdruck mehr im Quelltext, der
     // offline durchprobiert werden könnte. Nutzt dieselbe Fehlversuch-
     // Bremse wie alle anderen passwortgeschützten Aktionen.
     const json = await epCallOhneAktion({action:'login_check', pass: val});
-    if(json.role === 'admin' || json.role === 'team' || json.role === 'eltern' || json.role === 'mitglied'){
+    if((json.role === 'admin' || json.role === 'team' || json.role === 'eltern' || json.role === 'mitglied') && json.rolleToken){
       userRole = json.role;
+      rolleToken = json.rolleToken;
+      rolleTokenBis = json.rolleTokenBis;
     } else {
       document.getElementById('lockError').textContent = 'Das Passwort stimmt nicht. Bitte auf Groß-/Kleinschreibung achten (mit dem Knopf „anzeigen“ siehst du, was du getippt hast).';
       return;
@@ -1421,17 +1555,10 @@ async function tryUnlock(){
     document.getElementById('lockError').textContent = 'Dieser Link ist unvollständig — bitte den vollständigen Eltern-Link vom Team verwenden.';
     return;
   }
-  localStorage.setItem('unlocked','yes');
-  localStorage.setItem('appRole', userRole);
-  if(userRole === 'admin' || userRole === 'team' || userRole === 'eltern' || userRole === 'mitglied'){
-    // Das Klartext-Passwort wird weiterhin lokal gemerkt (nur im eigenen Browser),
-    // weil die Edge Function es serverseitig noch braucht, um Admin/Team-Aktionen zu prüfen.
-    // Aus dem Quelltext der Seite selbst ist es damit trotzdem nicht mehr ablesbar.
-    // (Seit dem Sicherheits-Fix 08/2026 gilt das auch für "eltern" — lookup/update
-    // prüfen das Passwort jetzt ebenfalls serverseitig, nicht mehr nur login_check.)
-    currentAuthPass = val;
-    localStorage.setItem('appPass', val);
-  }
+  // F3: Im Browser liegt nur das Rollen-Token, nie das Passwort.
+  document.getElementById('lockPassword').value = '';
+  rolleSitzungSpeichern(userRole, rolleToken, rolleTokenBis);
+  currentAuthPass = rolleToken;
   if(userRole === 'eltern') unlockElternApp();
   else unlockApp();
 }
@@ -1481,9 +1608,7 @@ function applyRoleRestrictions(){
 async function logoutApp(){
   await adminAbmeldenServer();
   adminSitzungLoeschen();
-  localStorage.removeItem('unlocked');
-  localStorage.removeItem('appRole');
-  localStorage.removeItem('appPass');
+  rolleSitzungLoeschen();
   location.reload();
 }
 document.getElementById('logoutBtn').addEventListener('click', logoutApp);
@@ -17258,6 +17383,9 @@ async function epCallRohEinmal(payload){
   });
   const data = await res.json().catch(()=>({error:'Ungültige Antwort vom Server.'}));
   if(!res.ok){
+    if(data.code === 'rolleToken_ungueltig' && payload && payload.action !== 'login_check'){
+      rolleSitzungBeendet(); // bewusst nicht awaited — Seite laedt neu
+    }
     if(data.code === 'personToken_ungueltig' && userRole === 'team'){
       behandlePersonTokenAblauf(); // bewusst nicht awaited — Fehler unten wird trotzdem geworfen
     } else if(data.code === 'personToken_ungueltig' && userRole === 'mitglied'){
@@ -20869,8 +20997,8 @@ async function ladeElternHinweise(){
 }
 
 document.getElementById('elternLogoutBtn').addEventListener('click', ()=>{
-  localStorage.removeItem('unlocked');
-  localStorage.removeItem('appRole');
+  // F3: auch das Token entfernen (vorher blieb hier das Passwort im Browser liegen)
+  rolleSitzungLoeschen();
   location.reload();
 });
 
