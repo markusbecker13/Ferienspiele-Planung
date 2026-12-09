@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-09-8zm';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-09-8zn';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -1612,7 +1612,7 @@ async function logoutApp(){
   location.reload();
 }
 document.getElementById('logoutBtn').addEventListener('click', logoutApp);
-document.getElementById('lockDatenschutzLink').addEventListener('click', ()=>zeigeDatenschutzLesen('alle'));
+document.getElementById('lockDatenschutzLink').addEventListener('click', (e)=>{ e.preventDefault(); zeigeDatenschutzLesen('alle'); });
 document.getElementById('dsLesenBtn').addEventListener('click', ()=>zeigeDatenschutzLesen());
 document.getElementById('adminKontoEinrichtenBtn').addEventListener('click', zeigeKontoEinrichtenDialog);
 document.getElementById('adminKontoSpaeterBtn').addEventListener('click', ()=>{
@@ -15277,7 +15277,7 @@ function baueTeamendenFelder(p, dayLookup){
         const pauseWert = (zeit.pause!=null) ? zeit.pause : '';
         const stundenWert = stundenFuerTag(p.id, dayId);
         const stundenAnzeige = stundenWert!=null ? `${(Math.round(stundenWert*100)/100).toString().replace('.',',')} Std.` : '';
-        return `<span class="pe-tagzeit-wrap" data-dayid="${dayId}" style="display:inline-flex; flex-direction:column; gap:3px; align-items:flex-start; border:1px solid var(--line); border-radius:8px; padding:5px 7px; background:#fff; vertical-align:top; width:150px;" onclick="event.stopPropagation()">
+        return `<span class="pe-tagzeit-wrap" data-dayid="${dayId}" style="display:inline-flex; flex-direction:column; gap:3px; align-items:flex-start; border:1px solid var(--line); border-radius:8px; padding:5px 7px; background:#fff; vertical-align:top; width:150px;">
             <span style="display:flex; justify-content:space-between; align-items:center; width:100%; font-family:'IBM Plex Mono',monospace; font-size:0.72rem; font-weight:700;">
               <span>${escapeHtml(label)}</span>${entfernenHtml}
             </span>
@@ -15299,7 +15299,7 @@ function baueTeamendenFelder(p, dayLookup){
         const optionen = ['<option value="">— keine Rolle —</option>'].concat(
           rollenCache.map(r=>`<option value="${r.id}" ${aktuelleRolle===r.id?'selected':''}>${escapeHtml(r.name)}</option>`)
         ).join('');
-        satzHtml = `<select class="pe-tagrolle-select" data-dayid="${dayId}" title="Rolle für diesen Tag" onclick="event.stopPropagation()">${optionen}</select>`;
+        satzHtml = `<select class="pe-tagrolle-select" data-dayid="${dayId}" title="Rolle für diesen Tag">${optionen}</select>`;
       }
       return `<span class="dp-chip sel" style="display:inline-flex; align-items:center; gap:4px;">${escapeHtml(label)}${satzHtml}${entfernenHtml}</span>`;
     }).join(' ');
@@ -15402,6 +15402,7 @@ function verdrahtePersonZeile(root, p, dayLookup){
       });
     });
     root.querySelectorAll('.pe-tagrolle-select').forEach(sel=>{
+      sel.addEventListener('click', (ev)=>ev.stopPropagation()); // F12: ersetzt onclick-Attribut (CSP)
       sel.addEventListener('change', async (ev)=>{
         ev.stopPropagation();
         const dayId = sel.dataset.dayid;
@@ -15416,6 +15417,7 @@ function verdrahtePersonZeile(root, p, dayLookup){
       });
     });
     root.querySelectorAll('.pe-tagzeit-wrap').forEach(wrap=>{
+      wrap.addEventListener('click', (ev)=>ev.stopPropagation()); // F12: ersetzt onclick-Attribut (CSP)
       const dayId = wrap.dataset.dayid;
       const beginnInput = wrap.querySelector('.pe-tagzeit-beginn');
       const endeInput = wrap.querySelector('.pe-tagzeit-ende');

@@ -2,17 +2,20 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-09-8zm';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-09-8zn';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '2.7.0';
+window.APP_VERSIONEN.anzeige = '2.7.1';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '2.7.1', kennung: '8zn', datum: '2026-12-09', punkte: [
+    ['geaendert', 'Mehr Schutz im Browser: Die App darf nur noch eigene Programmdateien ausf\u00fchren und nur noch mit dem eigenen Server und dem Wetterdienst sprechen. Fremde Seiten erfahren beim Aufruf nicht mehr, von welcher Seite man kommt.'],
+  ] },
   { version: '2.7.0', kennung: '8zm', datum: '2026-12-09', punkte: [
     ['geaendert', 'Anmeldung mit einem gemeinsamen Passwort (Team, Mitglieder, Eltern, Notweg Admin): Im Browser liegt nur noch eine befristete Anmeldung, nicht mehr das Passwort. Team, Mitglieder und Eltern bleiben 14 Tage nach der letzten Nutzung angemeldet, h\u00f6chstens 90 Tage. Mit dem gemeinsamen Admin-Passwort gilt die Anmeldung nur bis zum Schlie\u00dfen des Browsers, h\u00f6chstens 12 Stunden.'],
     ['geaendert', 'Wird ein gemeinsames Passwort ge\u00e4ndert, sind alle Anmeldungen mit dem alten Passwort sofort beendet.'],
@@ -249,3 +252,16 @@ window.xlsxSchutzAktivieren = function () {
   };
   XLSX.utils.aoa_to_sheet.__geschuetzt = true;
 };
+
+// PWA: Service Worker registrieren (App-Grundgeruest + Installierbarkeit).
+// Seit 2.7.1 (F12) hier statt als Inline-Skript in index.html, weil die
+// Sicherheitsregeln (CSP) keine Inline-Skripte mehr erlauben.
+// Absichtlich erst nach dem Laden der Seite und mit Fehler-Abfang, damit
+// ein Registrierungsfehler (z.B. alter Browser) die App nie blockiert.
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('service-worker.js').catch(function(err){
+      console.warn('Service Worker konnte nicht registriert werden:', err);
+    });
+  });
+}

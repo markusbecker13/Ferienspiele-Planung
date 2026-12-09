@@ -11,7 +11,10 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-12-09-8zm">
+<!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="app-version" content="2026-12-09-8zn">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -61,7 +64,7 @@
       <strong>Eltern:</strong> Bitte den Link vom Jugendwerk benutzen und das dazu mitgeteilte Passwort eingeben.<br>
       <strong>Passwort vergessen?</strong> Frag bitte beim Jugendwerk-Team nach.
     </p>
-    <p style="font-size:0.8rem; margin:8px 0 0 0; text-align:left;"><a href="#" id="lockDatenschutzLink" onclick="return false;" style="color:#7a7266;">📄 Datenschutzhinweis lesen</a></p>
+    <p style="font-size:0.8rem; margin:8px 0 0 0; text-align:left;"><a href="#" id="lockDatenschutzLink" style="color:#7a7266;">📄 Datenschutzhinweis lesen</a></p>
   </div>
 </div>
 
@@ -2581,17 +2584,5 @@
 </div>
 
 <script src="app.js"></script>
-<script>
-// PWA: Service Worker registrieren (App-Grundgerüst + Installierbarkeit).
-// Absichtlich erst nach dem Laden der Seite und mit Fehler-Abfang, damit
-// ein Registrierungsfehler (z.B. alter Browser) die App nie blockiert.
-if('serviceWorker' in navigator){
-  window.addEventListener('load', ()=>{
-    navigator.serviceWorker.register('service-worker.js').catch((err)=>{
-      console.warn('Service Worker konnte nicht registriert werden:', err);
-    });
-  });
-}
-</script>
 </body>
 </html>
