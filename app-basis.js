@@ -2,17 +2,24 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-09-8zn';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-10-8zo';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '2.7.1';
+window.APP_VERSIONEN.anzeige = '2.8.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '2.8.0', kennung: '8zo', datum: '2026-12-10', punkte: [
+    ['geaendert', 'E-Mail-Adresse und Handy-Benachrichtigungen haben jetzt eine eigene Kachel \u201eBenachrichtigungen\u201c auf der Startseite der Teamenden. Bisher waren sie nur im Bereich \u201eAllgemein\u201c erreichbar, also nur mit dessen Freischaltung. Ohne Adresse gab es weder \u201ePIN vergessen?\u201c per E-Mail noch Erinnerungen.'],
+    ['neu', 'Notfall-Karte ohne Verbindung auch vor der Anmeldung: Auf der Anmeldeseite und bei \u201eWer bist du?\u201c erscheint ohne Netz ein roter Knopf \u201eNotfall-Karte (gespeicherter Stand)\u201c, solange auf dem Ger\u00e4t noch eine Anmeldung gilt. Bisher kam die Leitung ohne Netz gar nicht in die App, und Teamende ohne gemerkten Namen kamen nicht an die Notfall-Karte.'],
+    ['geaendert', 'Die Notfall-Karte wird jetzt auch f\u00fcr die Leitung auf dem Ger\u00e4t gespeichert (nur freigegebene Seiten, ohne pers\u00f6nliche Angaben). Beim Abmelden wird der gespeicherte Stand gel\u00f6scht.'],
+    ['behoben', 'Ohne Verbindung fehlte das Logo.'],
+    ['behoben', 'Das H\u00e4kchen \u201eErinnerungen zus\u00e4tzlich per E-Mail\u201c stand verrutscht in der Mitte der Karte.'],
+  ] },
   { version: '2.7.1', kennung: '8zn', datum: '2026-12-09', punkte: [
     ['geaendert', 'Mehr Schutz im Browser: Die App darf nur noch eigene Programmdateien ausf\u00fchren und nur noch mit dem eigenen Server und dem Wetterdienst sprechen. Fremde Seiten erfahren beim Aufruf nicht mehr, von welcher Seite man kommt.'],
   ] },

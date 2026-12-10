@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-09-8zn">
+<meta name="app-version" content="2026-12-10-8zo">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -39,6 +39,7 @@
   <div class="lockbox">
     <img class="locklogo" src="logo.png" alt="Stadtjugendwerk der AWO Erftstadt">
     <h2>AWO Jugendwerk Erftstadt</h2>
+    <button type="button" class="btn" id="notfallOfflineBtnLock" style="display:none; width:100%; box-sizing:border-box; padding:14px 8px; margin:0 0 14px 0; background:#b42318; border:1px solid #b42318; color:#fff;">🚨 Notfall-Karte (gespeicherter Stand)</button>
     <p id="lockIntro" style="margin-bottom:12px;">Willkommen! Bitte gib das Passwort ein, das du vom Jugendwerk bekommen hast.</p>
     <div id="lockPwWrap" style="position:relative;">
       <input type="password" id="lockPassword" placeholder="Passwort" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-label="Passwort" style="padding-right:84px; box-sizing:border-box; width:100%;">
@@ -256,6 +257,7 @@
     <h2>Wer bist du?</h2>
 
     <div id="teamIdPersonWahl">
+      <button type="button" class="btn" id="notfallOfflineBtnTeamId" style="display:none; width:100%; box-sizing:border-box; padding:14px 8px; margin:0 0 14px 0; background:#b42318; border:1px solid #b42318; color:#fff;">🚨 Notfall-Karte (gespeicherter Stand)</button>
       <p>Damit die Leitung weiß, wer sich für welche Aktion interessiert.</p>
       <label>Dein Name</label>
       <div class="add-row" style="grid-template-columns:1fr 1fr; margin-bottom:8px;">
@@ -333,6 +335,10 @@
         <span style="font-size:1.8rem;">📆</span>
         <span>Meine Termine<br><span style="font-size:0.75rem; color:#7a7266;">als Kalenderdatei (.ics)</span></span>
       </button>
+      <button class="btn ghost team-kachel" id="teamKachelBenachrichtigung" style="width:100%; box-sizing:border-box; padding:22px 8px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+        <span style="font-size:1.8rem;">🔔</span>
+        <span>Benachrichtigungen<br><span style="font-size:0.75rem; color:#7a7266;">E-Mail &amp; Handy</span></span>
+      </button>
       <button class="btn ghost team-kachel" id="teamAllgemeinBtn" style="width:100%; box-sizing:border-box; padding:22px 8px; display:flex; flex-direction:column; align-items:center; gap:8px; display:none;">
         <span style="font-size:1.8rem;">📋</span>
         <span>Allgemein<br><span style="font-size:0.75rem; color:#7a7266;">aktionsübergreifend</span></span>
@@ -364,6 +370,34 @@
         <div class="dp-hint" style="margin-top:0;">Meine Vertragsdokumente:</div>
         <div id="teamVertragsdokumenteListe">Lädt…</div>
       </div>
+      <button class="btn ghost team-zurueck" style="width:100%; margin-top:10px;">← Zurück</button>
+    </div>
+
+    <!-- 2.8.0: Mail-Adresse und Push fuer alle Teamenden, nicht mehr nur mit Allgemein-Freischaltung -->
+    <div id="teamUnterBenachrichtigung" style="display:none; text-align:left;">
+      <h3 style="margin:6px 0 4px 0;">🔔 Benachrichtigungen</h3>
+    <div id="allgEmailBereich">
+      <div class="dp-hint" style="margin-top:0;">📧 E-Mail-Adresse: <span class="hilfe-knopf" data-hilfe="team_benachrichtigung" title="Hilfe">?</span></div>
+      <p style="font-size:0.82rem; color:#7a7266; margin:0 0 10px 0; text-align:left;">
+        Freiwillige Angabe. Sie wird für die <strong>PIN-Wiederherstellung</strong> genutzt:
+        Wenn du deine PIN vergessen hast, schicken wir einen Link an diese Adresse
+        (Versand über Resend). Ohne Adresse setzt die Leitung deine PIN zurück.
+        Keine Weitergabe an Dritte. Du kannst die Adresse jederzeit ändern oder löschen.
+      </p>
+      <label style="font-size:0.82rem; color:var(--ink-soft); display:block; text-align:left;">Deine E-Mail
+        <input type="email" id="allgEmailEingabe" placeholder="name@beispiel.de" style="display:block; width:100%; margin-top:2px;">
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; margin:6px 0; font-weight:normal; text-align:left;">
+        <input type="checkbox" id="allgEmailBenachrichtigenCb" style="width:auto;" checked> Zusätzlich Benachrichtigungen an diese Adresse senden (z.B. neue Aktionen)
+      </label>
+      <div style="display:flex; gap:6px;">
+        <button class="btn ghost" id="allgEmailSpeichernBtn" style="flex:1;">Speichern</button>
+        <button class="btn ghost" id="allgEmailWiderrufenBtn" style="flex:1; border-color:var(--awo-red); color:var(--awo-red);">Adresse löschen</button>
+      </div>
+      <div class="dp-hint" id="allgEmailStatus" style="margin:6px 0 14px 0;"></div>
+    </div>
+
+    <div id="pushKarteTeam" style="margin-bottom:14px;"></div>
       <button class="btn ghost team-zurueck" style="width:100%; margin-top:10px;">← Zurück</button>
     </div>
   </div>
@@ -451,28 +485,6 @@
     <h2>📋 Allgemein</h2>
     <p style="color:#7a7266;">Aktionsübergreifend — nichts hier ist an eine bestimmte Aktion gebunden.</p>
 
-    <div id="allgEmailBereich" style="display:none;">
-      <div class="dp-hint" style="margin-top:0;">📧 E-Mail-Adresse: <span class="hilfe-knopf" data-hilfe="allgemein_email" title="Hilfe">?</span></div>
-      <p style="font-size:0.82rem; color:#7a7266; margin:0 0 10px 0; text-align:left;">
-        Freiwillige Angabe. Sie wird für die <strong>PIN-Wiederherstellung</strong> genutzt:
-        Wenn du deine PIN vergessen hast, schicken wir einen Link an diese Adresse
-        (Versand über Resend). Ohne Adresse setzt die Leitung deine PIN zurück.
-        Keine Weitergabe an Dritte. Du kannst die Adresse jederzeit ändern oder löschen.
-      </p>
-      <label style="font-size:0.82rem; color:var(--ink-soft); display:block; text-align:left;">Deine E-Mail
-        <input type="email" id="allgEmailEingabe" placeholder="name@beispiel.de" style="display:block; width:100%; margin-top:2px;">
-      </label>
-      <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; margin:6px 0; font-weight:normal; text-align:left;">
-        <input type="checkbox" id="allgEmailBenachrichtigenCb" style="width:auto;" checked> Zusätzlich Benachrichtigungen an diese Adresse senden (z.B. neue Aktionen)
-      </label>
-      <div style="display:flex; gap:6px;">
-        <button class="btn ghost" id="allgEmailSpeichernBtn" style="flex:1;">Speichern</button>
-        <button class="btn ghost" id="allgEmailWiderrufenBtn" style="flex:1; border-color:var(--awo-red); color:var(--awo-red);">Adresse löschen</button>
-      </div>
-      <div class="dp-hint" id="allgEmailStatus" style="margin:6px 0 14px 0;"></div>
-    </div>
-
-    <div id="pushKarteTeam" style="margin-bottom:14px;"></div>
 
     <div class="dp-hint" style="border-top:1px solid #e5ddd0; padding-top:14px;">Infos von der Leitung: <span class="hilfe-knopf" data-hilfe="allgemein_info" title="Hilfe">?</span></div>
     <div id="allgInfoListe" style="text-align:left; margin:10px 0;">Lädt…</div>

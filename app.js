@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-09-8zn';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-10-8zo';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -269,6 +269,8 @@ function unlockApp(){
   aktualisiereAdminKontoZeilen();
   if(userRole === 'admin'){
     zeigeStartMenu(); pruefeAdminKontoEinrichtung();
+    // 2.8.0: Notfall-Karte auch fuer die Leitung auf dem Geraet speichern (nur freigegebene Seiten, keine Personenangaben)
+    setTimeout(function(){ infothekLaden().catch(function(){}); }, 1500);
     if(adminKontoModus && adminKontoInfo && adminKontoInfo.mussPasswortAendern){
       // Einmalpasswort: erst eigenes Passwort festlegen, dann geht es weiter
       zeigePasswortWechselDialog(true).then(function(ok){ if(ok) datenschutzPruefen(); });
@@ -661,9 +663,11 @@ async function adminSitzungStart(){
     }else{
       adminKontoModus = false;
       hinweis = 'Keine Verbindung zum Server – deine Anmeldung bleibt gespeichert. Bitte Internetverbindung prüfen und die Seite neu laden.';
+      notfallNetzFehler = true;
     }
     try{ sessionStorage.setItem('lockHinweis', hinweis); }catch(err){}
     verdrahteLockscreen();
+    notfallOfflineKnoepfeAktualisieren();
   }
 }
 
@@ -1609,6 +1613,8 @@ async function logoutApp(){
   await adminAbmeldenServer();
   adminSitzungLoeschen();
   rolleSitzungLoeschen();
+  // 2.8.0: Nach dem Abmelden gibt es keine gueltige Anmeldung mehr, also auch keinen Grund, die Notfall-Karte aufzubewahren.
+  try{ localStorage.removeItem(INFOTHEK_CACHE_KEY); }catch(e){}
   location.reload();
 }
 document.getElementById('logoutBtn').addEventListener('click', logoutApp);
@@ -1967,6 +1973,7 @@ async function zeigeTeamIdentifikation(){
   alleAuswahlScreensAusblenden();
   document.getElementById('teamIdentifikationScreen').style.display = 'grid';
   document.getElementById('teamIdError').textContent = '';
+  notfallOfflineKnoepfeAktualisieren(); // 2.8.0
   // Immer bei der Personenauswahl starten, nicht mitten im PIN-Schritt
   // (z.B. nach "Andere Identität" oder erneutem Aufruf) — siehe auch
   // teamIdPinZurueckBtn, der denselben Reset auslöst.
@@ -2334,15 +2341,16 @@ function teamOberGruppen(liste, el){
   return a=> (a.oberaktion_id && ziele[a.oberaktion_id]) || el;
 }
 // Teamende-Startseite (Version 8z): Kachel-Menü wie beim Admin, darunter drei Unteransichten.
-// ansicht: 'menue' (Standard) | 'aktionen' | 'offen' | 'unterlagen'
+// ansicht: 'menue' (Standard) | 'aktionen' | 'offen' | 'unterlagen' | 'benachrichtigung'
 function teamAnsichtWechseln(ansicht){
-  const map = {menue:'teamMenue', aktionen:'teamUnterAktionen', offen:'teamUnterOffen', unterlagen:'teamUnterUnterlagen'};
+  const map = {menue:'teamMenue', aktionen:'teamUnterAktionen', offen:'teamUnterOffen', unterlagen:'teamUnterUnterlagen', benachrichtigung:'teamUnterBenachrichtigung'};
   if(!map[ansicht]) ansicht = 'menue';
   Object.keys(map).forEach(k=>{ const el = document.getElementById(map[k]); if(el) el.style.display = (k === ansicht) ? 'block' : 'none'; });
 }
 document.getElementById('teamKachelAktionen').addEventListener('click', ()=>teamAnsichtWechseln('aktionen'));
 document.getElementById('teamKachelOffen').addEventListener('click', ()=>teamAnsichtWechseln('offen'));
 document.getElementById('teamKachelUnterlagen').addEventListener('click', ()=>teamAnsichtWechseln('unterlagen'));
+document.getElementById('teamKachelBenachrichtigung').addEventListener('click', ()=>{ teamAnsichtWechseln('benachrichtigung'); ladeTeamBenachrichtigung(); });
 document.querySelectorAll('#teamAktionsScreen .team-zurueck').forEach(b=>b.addEventListener('click', ()=>teamAnsichtWechseln('menue')));
 function teamBadgeSetzen(id, n, text){
   const el = document.getElementById(id);
@@ -2550,25 +2558,6 @@ async function zeigeAllgemeinBereich(vonWo){
   document.getElementById('allgError').textContent = '';
   document.getElementById('allgInfoNeuBereich').style.display = isAdmin() ? 'block' : 'none';
   document.getElementById('allgZugriffBereich').style.display = isAdmin() ? 'block' : 'none';
-  // E-Mail-Benachrichtigung: nur für Teamende mit PIN-bestätigter Identität
-  // (teamPersonId) — Admin hat keine solche Kartei-Identität und pflegt
-  // seine eigene E-Mail-Adresse stattdessen über die Nachweise-Detailkarte.
-  const emailBereich = document.getElementById('allgEmailBereich');
-  if(emailBereich){
-    if(teamPersonId){
-      emailBereich.style.display = 'block';
-      pushKarteRendern('pushKarteTeam');
-      document.getElementById('allgEmailStatus').textContent = '';
-      try{
-        const meineMail = await epCallOhneAktion({action:'team_meine_email_holen', pass: currentAuthPass, personId: teamPersonId});
-        document.getElementById('allgEmailEingabe').value = meineMail.email || '';
-        document.getElementById('allgEmailBenachrichtigenCb').checked = meineMail.emailBenachrichtigungen !== false;
-        allgEmailBenachrichtigenVorher = !!meineMail.email && meineMail.emailBenachrichtigungen !== false;
-      }catch(e){ /* Feld bleibt dann einfach leer, nicht kritisch */ }
-    } else {
-      emailBereich.style.display = 'none';
-    }
-  }
   await Promise.all([renderAllgInfos(), renderAllgRueck(), renderTerminanfragen(), dokListeRenderFuerRolle('allgDokumenteListe', 'team', null, teamPersonId), spLadeKatalog()]);
   if(isAdmin()) await ladeAllgZugriffListe();
 }
@@ -2579,6 +2568,23 @@ document.getElementById('allgSchliessenBtn').addEventListener('click', ()=>{
   if(allgVorherigerScreen === 'teamAktionen') zeigeTeamAktionsUebersicht();
   else zeigeStartMenu();
 });
+// 2.8.0: Mail-Adresse und Push für alle Teamenden (Kachel „Benachrichtigungen“ auf „Deine Aktionen“),
+// nicht mehr nur im Bereich „Allgemein“. Der Server verlangt dafür keine Allgemein-Freischaltung und
+// setzt die Person aus dem PIN-geprüften personToken (nur die eigene Adresse ist änderbar).
+async function ladeTeamBenachrichtigung(){
+  if(!teamPersonId) return;
+  pushKarteRendern('pushKarteTeam');
+  const statusEl = document.getElementById('allgEmailStatus');
+  statusEl.textContent = '';
+  try{
+    const meineMail = await epCallOhneAktion({action:'team_meine_email_holen', pass: currentAuthPass, personId: teamPersonId});
+    document.getElementById('allgEmailEingabe').value = meineMail.email || '';
+    document.getElementById('allgEmailBenachrichtigenCb').checked = meineMail.emailBenachrichtigungen !== false;
+    allgEmailBenachrichtigenVorher = !!meineMail.email && meineMail.emailBenachrichtigungen !== false;
+  }catch(e){
+    statusEl.textContent = '⚠️ Deine gespeicherte Adresse konnte nicht geladen werden (keine Verbindung?).';
+  }
+}
 // Merkt sich, ob die Benachrichtigungen beim Laden eingeschaltet waren (für die Rückfrage beim Abschalten).
 let allgEmailBenachrichtigenVorher = false;
 document.getElementById('allgEmailSpeichernBtn').addEventListener('click', async ()=>{
@@ -4060,8 +4066,8 @@ async function pushEmailOptionRendern(el){
   const karte = document.createElement('div');
   karte.className = 'card'; karte.setAttribute('data-push-email', ''); karte.style.cssText = 'text-align:left; margin:10px 0;';
   const lab = document.createElement('label'); lab.style.cssText = 'display:flex; gap:8px; align-items:flex-start; cursor:pointer;';
-  const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = st.an; cb.id = 'pushEmailZusatz'; cb.style.marginTop = '3px';
-  const sp = document.createElement('span'); sp.textContent = '✉️ Erinnerungen zusätzlich per E-Mail';
+  const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = st.an; cb.id = 'pushEmailZusatz'; cb.style.cssText = 'margin-top:3px; width:auto; flex:none;';
+  const sp = document.createElement('span'); sp.style.cssText = 'font-size:0.92rem; text-align:left;'; sp.textContent = '✉️ Erinnerungen zusätzlich per E-Mail';
   lab.appendChild(cb); lab.appendChild(sp); karte.appendChild(lab);
   const h = document.createElement('div'); h.className = 'dp-hint'; h.style.cssText = 'margin:6px 0 0 0; white-space:pre-line;';
   const hinweis = function(an){
@@ -5319,6 +5325,7 @@ const INFOTHEK_KATEGORIEN = [
   ['checkliste', '✅ Checklisten'], ['kodex', '🤝 Verhaltenskodex'], ['info', 'ℹ️ Info'],
 ];
 const INFOTHEK_CACHE_KEY = 'infothekStandV1';
+let infothekNurGespeichert = false; // 2.8.0: true = nur gespeicherter Stand, kein Serveraufruf
 let infothekZurueckZiel = 'team';   // 'team' = zurück zur Übersicht der Teamenden, 'verwaltung' = Vorschau der Leitung
 let infothekAdminCache = [];
 let infothekAdminTeamende = 0;
@@ -5369,6 +5376,13 @@ function infothekCacheSchreiben(seiten, krise){
 }
 // Lädt die freigegebenen Seiten. Ohne Netz: letzter gespeicherter Stand (ohne Bestätigungen).
 async function infothekLaden(){
+  // 2.8.0: Notfall-Karte ohne Anmeldung beim Server (Knopf auf Anmeldeseite / "Wer bist du?"):
+  // nur der auf dem Geraet gespeicherte Stand, KEIN Serveraufruf.
+  if(infothekNurGespeichert){
+    const c = infothekCacheLesen();
+    if(!c) throw new Error('Auf diesem Gerät ist kein Stand gespeichert.');
+    return {seiten:c.seiten.map(s=>({...s, bestaetigt:false})), offline:true, stand:c.gespeichert, personenbezogen:false, krisenmodus:c.krisenmodus || null};
+  }
   try{
     const json = await epCallOhneAktion({action:'infothek_liste', pass: currentAuthPass});
     const seiten = json.seiten || [];
@@ -5385,6 +5399,7 @@ async function infothekLaden(){
 // ---------- Teamende: Bildschirm "Sicherheit & Notfall" ----------
 async function zeigeInfothek(ziel){
   infothekZurueckZiel = ziel || 'team';
+  infothekNurGespeichert = infothekZurueckZiel === 'offline';
   alleAuswahlScreensAusblenden();
   document.getElementById('infothekScreen').style.display = 'grid';
   document.getElementById('infothekError').textContent = '';
@@ -5493,8 +5508,51 @@ document.getElementById('teamInfothekBtn').addEventListener('click', ()=>zeigeIn
 document.getElementById('infothekZurueckBtn').addEventListener('click', async ()=>{
   alleAuswahlScreensAusblenden();
   if(infothekZurueckZiel === 'verwaltung'){ await zeigeVerwaltung(); await oeffneVwInfothek(); }
+  else if(infothekZurueckZiel === 'offline'){
+    infothekNurGespeichert = false;
+    if(infothekOfflineHerkunft === 'lock') document.getElementById('lockscreen').style.display = '';
+    else zeigeTeamIdentifikation();
+    notfallOfflineKnoepfeAktualisieren();
+  }
   else{ zeigeTeamAktionsUebersicht(); }
 });
+
+// ---------- 2.8.0: Notfall-Karte ohne Verbindung VOR der Anmeldung ----------
+// Sichtbar nur, wenn (a) ein Stand auf dem Geraet liegt, (b) auf dem Geraet noch eine
+// gueltige Anmeldung liegt (Rollen-Token oder Admin-Geraetetoken, nur Ablaufdatum lokal
+// geprueft) und (c) keine Verbindung besteht. Es wird niemand angemeldet und nichts vom
+// Server geholt; gezeigt wird nur, was schon auf dem Geraet liegt.
+let infothekOfflineHerkunft = '';  // 'lock' | 'teamId'
+let notfallNetzFehler = false;     // Admin-Start ist an fehlender Verbindung gescheitert
+function lokaleSitzungGueltig(){
+  const jetzt = Date.now();
+  const r = rolleSitzungLesen();
+  if(r && Number(r.o.bis) > jetzt) return true;
+  const a = adminSitzungLesen();
+  if(a && Number(a.o.geraetBis) > jetzt) return true;
+  return false;
+}
+function notfallOfflineVerfuegbar(){
+  const c = infothekCacheLesen();
+  return !!(c && c.seiten.length && lokaleSitzungGueltig());
+}
+function notfallOfflineKnoepfeAktualisieren(){
+  const zeigen = notfallOfflineVerfuegbar() && (notfallNetzFehler || navigator.onLine === false);
+  ['notfallOfflineBtnLock', 'notfallOfflineBtnTeamId'].forEach(function(id){
+    const el = document.getElementById(id);
+    if(el) el.style.display = zeigen ? 'block' : 'none';
+  });
+}
+function zeigeNotfallOffline(herkunft){
+  if(!notfallOfflineVerfuegbar()) return;
+  infothekOfflineHerkunft = herkunft;
+  document.getElementById('lockscreen').style.display = 'none';
+  zeigeInfothek('offline');
+}
+document.getElementById('notfallOfflineBtnLock').addEventListener('click', ()=>zeigeNotfallOffline('lock'));
+document.getElementById('notfallOfflineBtnTeamId').addEventListener('click', ()=>zeigeNotfallOffline('teamId'));
+window.addEventListener('online', function(){ notfallNetzFehler = false; notfallOfflineKnoepfeAktualisieren(); });
+window.addEventListener('offline', notfallOfflineKnoepfeAktualisieren);
 
 // ---------- Leitung: Verwaltung → Sicherheit & Notfall ----------
 async function oeffneVwInfothek(){
@@ -21528,7 +21586,7 @@ const ANLEITUNG_DATEN = {
     <p>Führt zur Aktionsauswahl — eine bestehende Aktion öffnen oder eine neue anlegen (Ferienfreizeit, Tagesausflug, Wochenendfahrt, Gruppenstunde usw.).</p>` },
 
   startmenu_allgemein: { titel: 'Startmenü → Allgemein', modul: null, adminOnly: true, html: `
-    <p>Aktionsübergreifender Bereich für Infos von der Leitung, Rückmeldungen ans Team, Terminanfragen und E-Mail-Benachrichtigungen — siehe „Allgemein" für Details zu den einzelnen Bereichen.</p>` },
+    <p>Aktionsübergreifender Bereich für Infos von der Leitung, Rückmeldungen ans Team und Terminanfragen (E-Mail-Adresse und Handy-Benachrichtigungen der Teamenden liegen seit 2.8.0 auf deren Startseite unter „Benachrichtigungen“) — siehe „Allgemein" für Details zu den einzelnen Bereichen.</p>` },
 
   startmenu_verwaltung: { titel: 'Startmenü → Verwaltung', modul: null, adminOnly: true, html: `
     <p>Kachel-Menü mit 17 aktionsübergreifenden Bereichen in 5 Gruppen (die Kacheln „Mein Konto &amp; Geräte" und „Admin-Konten" erscheinen nur je nach Anmeldung):</p>
@@ -21550,9 +21608,11 @@ const ANLEITUNG_DATEN = {
   allgemein_termine: { titel: 'Allgemein → Terminanfragen', modul: null, adminOnly: false, html: `
     <p>Teamende können selbst eine neue Aktion mit Termin, Ort, Verantwortlicher und Verdienst vorschlagen. Admin sieht das im gleichen Bereich und kann annehmen (legt automatisch eine neue Aktion mit diesen Daten an) oder ablehnen.</p>` },
 
-  allgemein_email: { titel: 'Allgemein → E-Mail-Adresse', modul: null, adminOnly: false, html: `
-    <p>Jede Person kann hier freiwillig eine E-Mail-Adresse hinterlegen. Sie wird für „PIN vergessen?" gebraucht: Dann schicken wir einen Link zum Festlegen einer neuen PIN an diese Adresse (siehe „Anmelden &amp; PIN vergessen"). Ohne Adresse kann die Leitung die PIN nur selbst zurücksetzen — am besten also schon jetzt eintragen.</p>
-    <p>Mit dem Häkchen „Zusätzlich Benachrichtigungen senden" bekommst du außerdem Neuigkeiten (z.B. neue Aktionen). Schaltest du das Häkchen ab, fragt die App, ob die Adresse für die PIN-Wiederherstellung gespeichert bleiben soll. „Adresse löschen" entfernt die Adresse vollständig aus der Kartei, jederzeit und ohne dass die Leitung eingreifen muss.</p>` },
+  team_benachrichtigung: { titel: 'Benachrichtigungen (E-Mail & Handy)', modul: null, adminOnly: false, html: `
+    <p>Zu finden auf deiner Startseite unter der Kachel <strong>🔔 Benachrichtigungen</strong> (seit Version 2.8.0 für alle Teamenden, nicht mehr nur im Bereich „Allgemein“).</p>
+    <p>Du kannst hier freiwillig eine E-Mail-Adresse hinterlegen. Sie wird für „PIN vergessen?" gebraucht: Dann schicken wir einen Link zum Festlegen einer neuen PIN an diese Adresse (siehe „Anmelden &amp; PIN vergessen"). Ohne Adresse kann die Leitung die PIN nur selbst zurücksetzen — am besten also schon jetzt eintragen.</p>
+    <p>Mit dem Häkchen „Zusätzlich Benachrichtigungen senden" bekommst du außerdem Neuigkeiten (z.B. neue Aktionen). Schaltest du das Häkchen ab, fragt die App, ob die Adresse für die PIN-Wiederherstellung gespeichert bleiben soll. „Adresse löschen" entfernt die Adresse vollständig aus der Kartei, jederzeit und ohne dass die Leitung eingreifen muss.</p>
+    <p>Darunter schaltest du die <strong>Handy-Benachrichtigungen</strong> (Push) für dieses Gerät ein oder aus, zum Beispiel für Erinnerungen an Fristen.</p>` },
 
   allgemein_zugriff: { titel: 'Allgemein → Zugriff verwalten', modul: null, adminOnly: true, html: `
     <p>Nur Admin sichtbar: Zugriff auf den aktionsübergreifenden Bereich „Allgemein" wird gezielt pro Person aus der Kartei gewährt — es gibt keine automatische Freischaltung.</p>` },
@@ -21646,7 +21706,8 @@ const ANLEITUNG_DATEN = {
 
   infothek_team: { titel: 'Sicherheit & Notfall', modul: null, adminOnly: false, html: `
     <p>Unter „🚨 Sicherheit &amp; Notfall" (auf der Seite mit deinen Aktionen) findest du, was die Leitung für dich freigegeben hat: <strong>Notfall-Karte</strong> (112/110, Adresse, die fünf W), <strong>Kontakte</strong>, <strong>Abläufe</strong> bei Verdacht auf Gefährdung, Checklisten und den Verhaltenskodex in Kürze.</p>
-    <p>Telefonnummern sind antippbar. Die Seiten stehen auch <strong>ohne Verbindung</strong> zur Verfügung (letzter Stand auf diesem Gerät, ohne persönliche Angaben).</p>
+    <p>Telefonnummern sind antippbar. Die Seiten stehen auch <strong>ohne Verbindung</strong> zur Verfügung (letzter Stand auf diesem Gerät, ohne persönliche Angaben). Dafür musst du sie <strong>einmal mit Verbindung geöffnet</strong> haben.</p>
+    <p>Kommst du ohne Verbindung nicht bis zu dieser Seite (zum Beispiel weil die App nach deinem Namen fragt oder die Leitung sich nicht anmelden kann), erscheint ein roter Knopf <strong>„🚨 Notfall-Karte (gespeicherter Stand)“</strong>. Er zeigt den gespeicherten Stand, solange du auf diesem Gerät angemeldet bist. Beim <strong>Abmelden</strong> wird der gespeicherte Stand gelöscht.</p>
     <p>Bei Seiten mit „bitte bestätigen" tippst du unten auf <strong>Zur Kenntnis genommen</strong>. Ändert die Leitung eine Seite, wird die Bestätigung erneut fällig. Bestätigen geht nur mit Verbindung.</p>
     <p>Bei akuter Gefahr: erst anrufen (112/110), dann informieren.</p>
     <p>Ist der <strong>Krisenmodus</strong> an, steht oben ein rotes Banner mit dem Kurztext der Leitung (auch auf deiner Startseite). Unter „🛠️ Das haben wir verbessert" siehst du, was die Leitung aus Meldungen gemacht hat, ohne dass erkennbar ist, von wem eine Meldung kam.</p>` },
@@ -21658,6 +21719,7 @@ const ANLEITUNG_DATEN = {
       <li><strong>🙋 Weitere Aktionen</strong>: offene Aktionen, für die du „Interesse anmelden" kannst; die Leitung schaltet dich danach frei. Die Zahl zeigt Aktionen ohne deine Anmeldung.</li>
       <li><strong>🗓️ Sitzungen</strong>: die Sitzungsplanung.</li>
       <li><strong>📄 Unterlagen</strong>: deine Vertragsdokumente. Eine rote Zahl heißt: Es wartet etwas auf deine Unterschrift.</li>
+      <li><strong>🔔 Benachrichtigungen</strong>: deine E-Mail-Adresse (für „PIN vergessen?“ und Neuigkeiten) und die Handy-Benachrichtigungen.</li>
       <li><strong>📆 Meine Termine</strong>: Termine deiner Aktionen als Kalenderdatei. Erscheint nur, wenn es Termine gibt.</li>
       <li><strong>📋 Allgemein</strong>: erscheint nur, wenn die Leitung dich dafür freigeschaltet hat.</li>
     </ul>
@@ -21697,7 +21759,7 @@ const ANLEITUNG_REIHENFOLGE = [
   'kinder_uebersicht','kinder_anlegen','kinder_wochen_gruppen','kinder_tagesuebersicht','kinder_foto_import','kinder_team_hinweise','kinder_export','kinder_aktionsprotokoll',
   'umfragen','feedback','aufgaben','verfuegbarkeit','hinweise','laeusekontrolle','material','einkauf','verlauf','dienste','todo','wuensche',
   'startmenu_aktionen','startmenu_allgemein','startmenu_verwaltung','team_startseite',
-  'allgemein_info','allgemein_rueckmeldung','allgemein_termine','allgemein_email','allgemein_zugriff',
+  'team_benachrichtigung','allgemein_info','allgemein_rueckmeldung','allgemein_termine','allgemein_zugriff',
   'verwaltung_kalender','verwaltung_fristen','verwaltung_versionen','nachweise','verwaltung_email','loeschfristen','statistik','jahresbericht','newsletter','verleih','sitzungen','sicherung',
   'verwaltung_personen','verwaltung_oberaktionen','verwaltung_konten','verwaltung_protokoll','verwaltung_infothek','infothek_team','verwaltung_meldungen','meldung_team','verwaltung_massnahmen','verwaltung_risikoanalyse',
   'anmelden','datenschutzhinweis','eltern_zugang','rollen'
