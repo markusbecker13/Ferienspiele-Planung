@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-16-8zr">
+<meta name="app-version" content="2026-12-16-8zs">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -176,9 +176,42 @@
         <span style="font-size:1.8rem;">📖</span>
         <span>Anleitung</span>
       </button>
+      <div style="position:relative;">
+        <button class="btn ghost" id="startEntwicklungBtn" style="width:100%; box-sizing:border-box; padding:22px 8px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+          <span style="font-size:1.8rem;">🛠️</span>
+          <span>Entwicklung APP</span>
+        </button>
+        <span class="hilfe-knopf" data-hilfe="entwicklung_app" title="Hilfe" style="position:absolute; top:6px; right:6px;">?</span>
+      </div>
     </div>
     <button class="btn ghost" id="aktionAbmeldenBtn" style="width:100%; margin-top:14px; border-top:1px solid #e5ddd0; padding-top:14px;">Abmelden</button>
     <div class="app-version" data-app-version></div>
+  </div>
+</div>
+
+<!-- ADMIN: Entwicklung APP (3.1.0) — Themenliste für die App-Entwicklung, alle Admins.
+     Daten in Tabelle entwicklung_themen (Migration 98). Kein automatisches Löschen. -->
+<div class="lockscreen" id="startEntwicklungScreen" style="display:none;">
+  <div class="lockbox" style="max-width:640px;">
+    <img class="locklogo" src="logo.png" alt="Stadtjugendwerk der AWO Erftstadt">
+    <h2>🛠️ Entwicklung APP</h2>
+    <p style="color:#7a7266;">Themen, Wünsche und Fehler für die Weiterentwicklung der App. Alle Admins sehen und bearbeiten alle Einträge.</p>
+    <div class="card" style="text-align:left;">
+      <label for="entTitel" style="display:block; font-size:0.85rem; color:#7a7266; margin-bottom:4px;">Titel</label>
+      <input type="text" id="entTitel" maxlength="200" placeholder="z. B. Export der Teilnehmerliste als PDF" style="width:100%; box-sizing:border-box;">
+      <label for="entBeschreibung" style="display:block; font-size:0.85rem; color:#7a7266; margin:10px 0 4px 0;">Beschreibung (optional)</label>
+      <textarea id="entBeschreibung" rows="3" maxlength="4000" style="width:100%; box-sizing:border-box;"></textarea>
+      <p style="font-size:0.78rem; color:#7a7266; margin:6px 0 0 0;">Bitte keine Namen von Kindern, Familien oder Teamenden eintragen.</p>
+      <button class="btn" type="button" id="entAnlegenBtn" style="width:100%; margin-top:10px;">+ Thema eintragen</button>
+      <div class="err" id="entError" role="alert"></div>
+    </div>
+    <div id="entFilter" role="tablist" style="display:flex; gap:6px; margin:14px 0 10px 0;">
+      <button class="btn ghost" type="button" role="tab" data-ent-filter="alle" style="flex:1;">Alle <span data-ent-zahl="alle"></span></button>
+      <button class="btn ghost" type="button" role="tab" data-ent-filter="offen" style="flex:1;">Offen <span data-ent-zahl="offen"></span></button>
+      <button class="btn ghost" type="button" role="tab" data-ent-filter="erledigt" style="flex:1;">Erledigt <span data-ent-zahl="erledigt"></span></button>
+    </div>
+    <div id="entListe" style="text-align:left;"></div>
+    <button class="btn ghost" id="startEntwicklungZurueckBtn" style="width:100%; margin-top:14px;">Zurück</button>
   </div>
 </div>
 

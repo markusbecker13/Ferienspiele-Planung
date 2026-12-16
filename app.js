@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zr';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zs';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -294,7 +294,7 @@ function zeigeStartMenu(){
 // unabhängig davon, über welchen der beiden Wege (Admin-Auswahl oder
 // Team-Übersicht) eine Aktion betreten wurde.
 function alleAuswahlScreensAusblenden(){
-  ['startMenuScreen','startAnleitungScreen','aktionAuswahlScreen','teamIdentifikationScreen','teamAktionsScreen','aktionVerwaltenScreen','allgemeinScreen','verwaltungScreen','mitgliedIdentifikationScreen','sitzungenScreen','infothekScreen','meldungScreen'].forEach(id=>{
+  ['startMenuScreen','startAnleitungScreen','startEntwicklungScreen','aktionAuswahlScreen','teamIdentifikationScreen','teamAktionsScreen','aktionVerwaltenScreen','allgemeinScreen','verwaltungScreen','mitgliedIdentifikationScreen','sitzungenScreen','infothekScreen','meldungScreen'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.style.display = 'none';
   });
@@ -1367,6 +1367,8 @@ function aktualisiereVwKontenKacheln(){
 // PROTOKOLL, Schritt D: Wer hat was wann getan (nur lesen, alle Admins)
 // ===========================================================================
 const PROT_LABELS = {
+  entwicklung_angelegt: 'Entwicklung: Thema eingetragen', entwicklung_bearbeitet: 'Entwicklung: Thema bearbeitet', entwicklung_erledigt: 'Entwicklung: Thema erledigt',
+  entwicklung_wieder_offen: 'Entwicklung: Thema wieder offen', entwicklung_geloescht: 'Entwicklung: Thema gelöscht',
   admin_login: 'Anmeldung', admin_notweg_login: 'Anmeldung über Notweg', admin_logout: 'Abmeldung', stepup: 'Passwort-Rückfrage', passwort_geaendert: 'Passwort geändert',
   geraet_abgemeldet: 'Gerät abgemeldet', alle_geraete_abgemeldet: 'Alle Geräte abgemeldet', geraet_gesperrt: 'Gerät gesperrt',
   konto_bootstrap: 'Erstes Konto angelegt', konto_erstellt: 'Konto angelegt', konto_passwort_zurueckgesetzt: 'Konto-Passwort zurückgesetzt',
@@ -3212,6 +3214,159 @@ function zeigeStartAnleitung(){
   renderAnleitung('startAnleitungInhalt', 'startAnleitung_search', true);
 }
 document.getElementById('startAnleitungBtn').addEventListener('click', zeigeStartAnleitung);
+// ===== ENTWICKLUNG APP (3.1.0, Migration 98) — Themenliste für alle Admins =====
+// Kein automatisches Löschen: Einträge verschwinden nur über den Löschen-Knopf mit Rückfrage.
+let entCache = [];
+let entFilter = 'alle';
+let entBearbeiteId = null;
+function zeigeStartEntwicklung(){
+  if(!isAdmin()) return;
+  alleAuswahlScreensAusblenden();
+  document.getElementById('startEntwicklungScreen').style.display = 'grid';
+  document.getElementById('entError').textContent = '';
+  entBearbeiteId = null;
+  entLaden();
+}
+async function entLaden(){
+  const el = document.getElementById('entListe');
+  el.textContent = 'Lädt…';
+  try{
+    const j = await epCallOhneAktion({action:'admin_entwicklung_liste', pass: currentAuthPass});
+    entCache = j.themen || [];
+    entZeichnen();
+  }catch(e){
+    el.innerHTML = '<div class="err">Konnte nicht geladen werden: ' + escapeHtml(e.message) + '</div>';
+  }
+}
+function entSortiert(liste){
+  const offen = liste.filter(t=>t.status !== 'erledigt').sort((x,y)=>String(y.erstellt_am).localeCompare(String(x.erstellt_am)));
+  const erl = liste.filter(t=>t.status === 'erledigt').sort((x,y)=>String(y.erledigt_am).localeCompare(String(x.erledigt_am)));
+  return offen.concat(erl);
+}
+function entZeichnen(){
+  const nOffen = entCache.filter(t=>t.status !== 'erledigt').length;
+  const zahlen = {alle: entCache.length, offen: nOffen, erledigt: entCache.length - nOffen};
+  document.querySelectorAll('[data-ent-zahl]').forEach(s=>{ s.textContent = '(' + zahlen[s.dataset.entZahl] + ')'; });
+  document.querySelectorAll('[data-ent-filter]').forEach(b=>{
+    const an = b.dataset.entFilter === entFilter;
+    b.className = an ? 'btn' : 'btn ghost';
+    b.setAttribute('aria-selected', an ? 'true' : 'false');
+  });
+  const liste = entSortiert(entCache).filter(t=> entFilter === 'alle' ? true : entFilter === 'offen' ? t.status !== 'erledigt' : t.status === 'erledigt');
+  const el = document.getElementById('entListe');
+  if(!liste.length){
+    el.innerHTML = '<p style="color:#7a7266;">' + (entFilter === 'erledigt' ? 'Noch nichts erledigt.' : entFilter === 'offen' ? 'Keine offenen Themen.' : 'Noch keine Themen eingetragen.') + '</p>';
+    return;
+  }
+  const klein = 'font-size:0.78rem; padding:3px 10px;';
+  el.innerHTML = liste.map(t=>{
+    const id = escapeHtml(t.id);
+    const erledigt = t.status === 'erledigt';
+    if(entBearbeiteId === t.id){
+      return '<div class="card" style="margin-bottom:8px;" data-ent-karte="' + id + '">' +
+        '<label style="display:block; font-size:0.85rem; color:#7a7266; margin-bottom:4px;">Titel</label>' +
+        '<input type="text" maxlength="200" data-ent-feld="titel" value="' + escapeHtml(t.titel) + '" style="width:100%; box-sizing:border-box;">' +
+        '<label style="display:block; font-size:0.85rem; color:#7a7266; margin:8px 0 4px 0;">Beschreibung (optional)</label>' +
+        '<textarea rows="4" maxlength="4000" data-ent-feld="beschreibung" style="width:100%; box-sizing:border-box;">' + escapeHtml(t.beschreibung || '') + '</textarea>' +
+        '<div class="err" data-ent-fehler role="alert"></div>' +
+        '<div style="display:flex; gap:6px; margin-top:8px;">' +
+        '<button class="btn" type="button" data-ent="speichern" data-id="' + id + '" style="flex:1;">Speichern</button>' +
+        '<button class="btn ghost" type="button" data-ent="abbrechen" data-id="' + id + '" style="flex:1;">Abbrechen</button>' +
+        '</div></div>';
+    }
+    const meta = ['eingetragen von ' + escapeHtml(t.erstellt_von || '–') + ' am ' + escapeHtml(infothekDatum(t.erstellt_am))];
+    if(t.geaendert_am) meta.push('geändert von ' + escapeHtml(t.geaendert_von || '–') + ' am ' + escapeHtml(infothekDatum(t.geaendert_am)));
+    if(erledigt) meta.push('erledigt von ' + escapeHtml(t.erledigt_von || '–') + ' am ' + escapeHtml(infothekDatum(t.erledigt_am)));
+    return '<div class="card" style="margin-bottom:8px;' + (erledigt ? ' opacity:0.8;' : '') + '" data-ent-karte="' + id + '">' +
+      '<div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">' +
+      '<strong style="' + (erledigt ? 'text-decoration:line-through;' : '') + '">' + escapeHtml(t.titel) + '</strong>' +
+      (erledigt ? '<span class="kd-badge">Erledigt</span>' : '<span class="kd-badge kd-gelb">Offen</span>') + '</div>' +
+      (t.beschreibung ? '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(t.beschreibung) + '</div>' : '') +
+      '<div style="margin-top:6px; font-size:0.78rem; color:#7a7266;">' + meta.join(' · ') + '</div>' +
+      '<div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">' +
+      (erledigt
+        ? '<button class="btn ghost" type="button" data-ent="oeffnen" data-id="' + id + '" style="' + klein + '">↩ Wieder offen</button>'
+        : '<button class="btn" type="button" data-ent="erledigen" data-id="' + id + '" style="' + klein + '">✓ Erledigt</button>') +
+      '<button class="btn ghost" type="button" data-ent="bearbeiten" data-id="' + id + '" style="' + klein + '">Bearbeiten</button>' +
+      '<button class="btn ghost" type="button" data-ent="loeschen" data-id="' + id + '" style="' + klein + ' border-color:var(--awo-red); color:var(--awo-red);">Löschen</button>' +
+      '</div></div>';
+  }).join('');
+}
+function entErsetzen(thema){
+  if(!thema) return;
+  const i = entCache.findIndex(x=>x.id === thema.id);
+  if(i >= 0) entCache[i] = thema; else entCache.unshift(thema);
+}
+document.getElementById('startEntwicklungBtn').addEventListener('click', zeigeStartEntwicklung);
+document.getElementById('startEntwicklungZurueckBtn').addEventListener('click', zeigeStartMenu);
+document.getElementById('entFilter').addEventListener('click', (ev)=>{
+  const b = ev.target.closest('[data-ent-filter]');
+  if(!b) return;
+  entFilter = b.dataset.entFilter;
+  entZeichnen();
+});
+document.getElementById('entAnlegenBtn').addEventListener('click', async ()=>{
+  const err = document.getElementById('entError');
+  const tEl = document.getElementById('entTitel');
+  const bEl = document.getElementById('entBeschreibung');
+  err.textContent = '';
+  const titel = tEl.value.trim();
+  if(!titel){ err.textContent = 'Bitte einen Titel eintragen.'; tEl.focus(); return; }
+  const knopf = document.getElementById('entAnlegenBtn');
+  knopf.disabled = true;
+  try{
+    const j = await epCallOhneAktion({action:'admin_entwicklung_speichern', pass: currentAuthPass, titel, beschreibung: bEl.value});
+    entErsetzen(j.thema);
+    tEl.value = ''; bEl.value = '';
+    if(entFilter === 'erledigt') entFilter = 'offen';
+    entZeichnen();
+  }catch(e){
+    err.textContent = 'Nicht gespeichert: ' + e.message;
+  }finally{
+    knopf.disabled = false;
+  }
+});
+document.getElementById('entListe').addEventListener('click', async (ev)=>{
+  const b = ev.target.closest('[data-ent]');
+  if(!b) return;
+  const id = b.dataset.id;
+  const t = entCache.find(x=>x.id === id);
+  if(!t) return;
+  const art = b.dataset.ent;
+  const karte = b.closest('[data-ent-karte]');
+  const fehler = (text)=>{
+    const f = karte && karte.querySelector('[data-ent-fehler]');
+    if(f) f.textContent = text; else document.getElementById('entError').textContent = text;
+  };
+  if(art === 'bearbeiten'){ entBearbeiteId = id; entZeichnen(); return; }
+  if(art === 'abbrechen'){ entBearbeiteId = null; entZeichnen(); return; }
+  if(art === 'loeschen'){
+    if(!(await bestaetigen('Das Thema „' + t.titel + '“ endgültig löschen? Das lässt sich nicht rückgängig machen.', {ok: 'Löschen', abbrechen: 'Abbrechen', gefahr: true}))) return;
+  }
+  b.disabled = true;
+  try{
+    if(art === 'speichern'){
+      const titel = karte.querySelector('[data-ent-feld="titel"]').value.trim();
+      if(!titel){ fehler('Bitte einen Titel eintragen.'); b.disabled = false; return; }
+      const beschreibung = karte.querySelector('[data-ent-feld="beschreibung"]').value;
+      const j = await epCallOhneAktion({action:'admin_entwicklung_speichern', pass: currentAuthPass, id, titel, beschreibung});
+      entErsetzen(j.thema);
+      entBearbeiteId = null;
+    }else if(art === 'erledigen' || art === 'oeffnen'){
+      const j = await epCallOhneAktion({action: art === 'erledigen' ? 'admin_entwicklung_erledigen' : 'admin_entwicklung_wieder_oeffnen', pass: currentAuthPass, id});
+      entErsetzen(j.thema);
+    }else if(art === 'loeschen'){
+      await epCallOhneAktion({action:'admin_entwicklung_loeschen', pass: currentAuthPass, id});
+      entCache = entCache.filter(x=>x.id !== id);
+    }
+    entZeichnen();
+  }catch(e){
+    b.disabled = false;
+    fehler('Hat nicht geklappt: ' + e.message);
+    // Ein anderer Admin war schneller (schon erledigt / gelöscht): Liste neu laden.
+    if(/schon|nicht mehr/.test(e.message || '')) setTimeout(entLaden, 1500);
+  }
+});
 document.getElementById('startAnleitungZurueckBtn').addEventListener('click', zeigeStartMenu);
 document.getElementById('startAnleitung_search').addEventListener('input', ()=>{
   renderAnleitung('startAnleitungInhalt', 'startAnleitung_search', true);
@@ -21885,6 +22040,12 @@ const ANLEITUNG_DATEN = {
     <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau) und offenen <strong>Fristen</strong> (gelb). Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
     <p>Unter „Als Kalenderdatei exportieren“ findest du die Liste aller Termine zum Anhaken; „Auswahl als Kalenderdatei (.ics) exportieren“ lädt die angehakten Aktionen und Sitzungen für deinen eigenen Kalender herunter (Fristen sind nicht Teil der Datei).</p>` },
 
+  entwicklung_app: { titel: 'Startmenü → Entwicklung APP', modul: null, adminOnly: true, html: `
+    <p>Sammelstelle für alles, was an der App verbessert, ergänzt oder repariert werden soll. <strong>Alle Admins</strong> sehen alle Einträge und dürfen jeden bearbeiten, abhaken und löschen. Teamende und Mitglieder sehen die Kachel nicht.</p>
+    <p><strong>Eintragen:</strong> Titel (Pflicht) und Beschreibung (optional), dann „+ Thema eintragen“. Die App merkt sich, wer es wann eingetragen hat. Bitte keine Namen von Kindern, Familien oder Teamenden eintragen.</p>
+    <p><strong>Ansichten:</strong> „Alle“, „Offen“ und „Erledigt“, jeweils mit Anzahl. Mit „✓ Erledigt“ wandert ein Thema nach „Erledigt“; mit „↩ Wieder offen“ holst du es zurück.</p>
+    <p><strong>Löschen:</strong> nur über den Knopf „Löschen“ mit Rückfrage. Die App löscht hier <strong>nie automatisch</strong>, auch keine erledigten Themen. Eintragen, Ändern, Abhaken und Löschen stehen im Protokoll (nur der Titel, nie die Beschreibung).</p>` },
+
   verwaltung_versionen: { titel: 'Verwaltung → Versionsverlauf', modul: null, adminOnly: true, html: `
     <p>Nur für Konten-Verwalter sichtbar. Zeigt für jede Version der App, was sich geändert hat: <strong>Neu</strong> (neue Funktion), <strong>Geändert</strong> (Erweiterung), <strong>Behoben</strong> (Fehler behoben) und <strong>Text</strong> (Texte, Anleitung). Die neueste Version steht oben und ist aufgeklappt.</p>
     <p>Die Versionsnummer zählt in drei Stufen: dritte Zahl für Korrekturen, mittlere Zahl für neue Funktionen, erste Zahl für große Umbauten. Die Nummer steht auch in der Seitenleiste unter „Abmelden“.</p>` },
@@ -22027,6 +22188,7 @@ const ANLEITUNG_REIHENFOLGE = [
   'umfragen','feedback','aufgaben','verfuegbarkeit','hinweise','laeusekontrolle','material','einkauf','verlauf','dienste','todo','wuensche',
   'startmenu_aktionen','startmenu_allgemein','startmenu_verwaltung','team_startseite',
   'team_benachrichtigung','allgemein_info','allgemein_rueckmeldung','allgemein_termine','allgemein_zugriff',
+  'entwicklung_app',
   'verwaltung_kalender','verwaltung_fristen','verwaltung_versionen','nachweise','verwaltung_email','loeschfristen','statistik','jahresbericht','newsletter','verleih','sitzungen','sicherung',
   'verwaltung_personen','verwaltung_oberaktionen','verwaltung_konten','verwaltung_protokoll','verwaltung_infothek','infothek_team','verwaltung_meldungen','meldung_team','verwaltung_massnahmen','verwaltung_risikoanalyse',
   'anmelden','datenschutzhinweis','eltern_zugang','rollen'
@@ -22184,7 +22346,7 @@ function pushZielAnwenden(){
 // Fassung, die beim Scrollen am oberen Rand kleben bleibt. Sie löst einfach einen Klick auf den unteren Knopf aus
 // (gleiche Wirkung, keine doppelte Logik); Text und Sichtbarkeit werden vom unteren Knopf übernommen.
 (function(){
-  var KNOEPFE = ['startAnleitungZurueckBtn','infothekZurueckBtn','meldungZurueckBtn','sitzMeineZurueckBtn','vwSchliessenBtn',
+  var KNOEPFE = ['startAnleitungZurueckBtn','startEntwicklungZurueckBtn','infothekZurueckBtn','meldungZurueckBtn','sitzMeineZurueckBtn','vwSchliessenBtn',
     'vwMeinKontoZurueckBtn','vwVersionenZurueckBtn','vwKontenZurueckBtn','vwPersonenZurueckBtn','vwOberaktionenZurueckBtn',
     'vwInfothekZurueckBtn','vwMeldungenZurueckBtn','vwRisikoZurueckBtn','vwMassnahmenZurueckBtn','vwProtokollZurueckBtn',
     'vwKalenderZurueckBtn','vwNachweiseZurueckBtn','vwEmailZurueckBtn','vwLoeschfristenZurueckBtn','vwStatistikZurueckBtn',
