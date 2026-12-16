@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zs';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zt';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -1369,6 +1369,7 @@ function aktualisiereVwKontenKacheln(){
 const PROT_LABELS = {
   entwicklung_angelegt: 'Entwicklung: Thema eingetragen', entwicklung_bearbeitet: 'Entwicklung: Thema bearbeitet', entwicklung_erledigt: 'Entwicklung: Thema erledigt',
   entwicklung_wieder_offen: 'Entwicklung: Thema wieder offen', entwicklung_geloescht: 'Entwicklung: Thema gelöscht',
+  gemeinsames_passwort_abgelehnt: 'Gemeinsames Team-/Mitglieder-Passwort abgelehnt (abgeschaltet)',
   admin_login: 'Anmeldung', admin_notweg_login: 'Anmeldung über Notweg', admin_logout: 'Abmeldung', stepup: 'Passwort-Rückfrage', passwort_geaendert: 'Passwort geändert',
   geraet_abgemeldet: 'Gerät abgemeldet', alle_geraete_abgemeldet: 'Alle Geräte abgemeldet', geraet_gesperrt: 'Gerät gesperrt',
   konto_bootstrap: 'Erstes Konto angelegt', konto_erstellt: 'Konto angelegt', konto_passwort_zurueckgesetzt: 'Konto-Passwort zurückgesetzt',
@@ -1646,7 +1647,7 @@ function verdrahteLockscreen(){
     pwBereich.forEach(el=>{ if(el) el.style.display = an ? 'none' : ''; });
     const intro = document.getElementById('lockIntro');
     if(intro) intro.style.display = an ? 'none' : '';
-    wechsel.textContent = an ? 'Mit gemeinsamem Passwort anmelden (Eltern / Übergang)' : '🔑 Mit Anmeldename und Passwort anmelden';
+    wechsel.textContent = an ? 'Eltern: mit dem Passwort vom Jugendwerk anmelden' : '🔑 Mit Anmeldename und Passwort anmelden';
     document.getElementById('lockError').textContent = '';
     if(an) document.getElementById('adminName').focus(); else document.getElementById('lockPassword').focus();
   }
@@ -22106,7 +22107,7 @@ const ANLEITUNG_DATEN = {
     <p><strong>Mehrere Rollen?</strong> Wer z. B. Leitung und Teamende ist, wählt oben rechts unter „Ansicht" zwischen Leitung, Team und Mitglieder. Die App lädt dann neu, eine zweite Anmeldung ist nicht nötig. Die gewählte Ansicht merkt sich das Gerät.</p>
     <p><strong>Passwort vergessen?</strong> Die Leitung setzt es in „Verwaltung → Personen" zurück und gibt dir ein neues Einmalpasswort. Nach mehreren falschen Passwörtern wartet die Anmeldung erst 15 Minuten, bei Wiederholung 1, 4 und höchstens 24 Stunden; eine Dauersperre gibt es nicht. Das Zurücksetzen durch die Leitung hebt die Wartezeit auf.</p>
     <p><strong>Mein Konto:</strong> Teamende und Mitglieder finden „👤 Mein Konto" auf ihrer Startseite (Passwort ändern, andere Geräte abmelden), die Leitung in der Verwaltung.</p>
-    <p><strong>Eltern:</strong> Link vom Jugendwerk und das Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes. <strong>Übergang:</strong> Solange die gemeinsamen Team-/Mitglieder-Passwörter noch gelten, erreichst du sie über „Mit gemeinsamem Passwort anmelden".</p>` },
+    <p><strong>Eltern:</strong> Link vom Jugendwerk und das Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes. Teamende und Mitglieder melden sich nur noch mit Anmeldename und eigenem Passwort an; die gemeinsamen Team- und Mitglieder-Passwörter gibt es nicht mehr.</p>` },
 
   datenschutzhinweis: { titel: 'Datenschutzhinweis beim ersten Anmelden', modul: null, adminOnly: false, html: `
     <p>Nach dem ersten Anmelden erscheint für jede Rolle ein Datenschutzhinweis (drei Texte: Eltern, Team/Mitglieder, Leitung), der einmal mit „Zur Kenntnis genommen" bestätigt wird. Rechtlich ist das eine Information nach Art. 13 DSGVO, keine Einwilligung.</p>

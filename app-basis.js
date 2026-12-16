@@ -2,17 +2,22 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zs';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zt';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.1.0';
+window.APP_VERSIONEN.anzeige = '3.1.1';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.1.1', kennung: '8zt', datum: '2026-12-16', punkte: [
+    ['behoben', 'Eltern-Zugang: Abgeschlossene Aktionen sind f\u00fcr Eltern immer gesperrt; beim Abschlie\u00dfen schaltet die App den Eltern-Zugang automatisch ab, und er l\u00e4sst sich f\u00fcr abgeschlossene Aktionen nicht mehr einschalten.'],
+    ['geaendert', 'Anmeldeseite: Der Knopf f\u00fcr das gemeinsame Passwort hei\u00dft jetzt \u201eEltern: mit dem Passwort vom Jugendwerk anmelden\u201c (Team und Mitglieder nur noch mit eigenem Zugang).'],
+    ['neu', 'Protokoll: Abgelehnte gemeinsame Team-/Mitglieder-Passw\u00f6rter erscheinen als eigener Eintrag.'],
+  ] },
   { version: '3.1.0', kennung: '8zs', datum: '2026-12-16', punkte: [
     ['neu', 'Startmen\u00fc \u2192 \u201eEntwicklung APP\u201c: Alle Admins tragen Themen f\u00fcr die Weiterentwicklung ein (Titel und Beschreibung). Ansicht Alle, Offen und Erledigt; offene Themen lassen sich abhaken und wieder \u00f6ffnen. L\u00f6schen nur von Hand mit R\u00fcckfrage, nie automatisch.'],
   ] },
