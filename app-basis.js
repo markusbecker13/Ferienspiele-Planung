@@ -2,17 +2,20 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zq';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zr';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.0.0';
+window.APP_VERSIONEN.anzeige = '3.0.1';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.0.1', kennung: '8zr', datum: '2026-12-16', punkte: [
+    ['behoben', 'Anmeldeseite: Auf Ger\u00e4ten, die sich eine Aktion gemerkt haben, erschien zuerst das gemeinsame Passwort statt Anmeldename und Passwort.'],
+  ] },
   { version: '3.0.0', kennung: '8zq', datum: '2026-12-16', punkte: [
     ['neu', 'Ein Zugang pro Person: Leitung, Teamende und Mitglieder melden sich mit Anmeldename und eigenem Passwort an. Die erste Anmeldung erfolgt mit einem Einmalpasswort der Leitung.'],
     ['neu', 'Wer mehrere Rollen hat, wechselt oben rechts zwischen Leitung, Team und Mitglieder, ohne sich neu anzumelden.'],

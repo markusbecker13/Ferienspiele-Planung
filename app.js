@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zq';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zr';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -1671,8 +1671,10 @@ function verdrahteLockscreen(){
   try{ hinweisPw = sessionStorage.getItem('lockHinweisPasswort') || ''; sessionStorage.removeItem('lockHinweisPasswort'); }catch(e){}
   if(hinweisPw && !hinweis) document.getElementById('lockError').textContent = hinweisPw;
   if(istNotwegAdresse()) notwegAnsichtEinrichten();
-  // 3.0.0: Standard = Konto-Formular; gemeinsames Passwort nur bei Eltern-Link, Notweg oder Hinweis dazu
-  else if(!hinweis && !hinweisPw && !currentAktionId) zeigeAdminForm(true);
+  // 3.0.0: Standard = Konto-Formular; gemeinsames Passwort nur bei Eltern-Link, Notweg oder Hinweis dazu.
+  // 3.0.1: Eltern-Link nur an der Adresse erkennen (?aktion=). currentAktionId kommt auch aus dem
+  // Geraetespeicher (zuletzt geoeffnete Aktion) und taugt dafuer nicht.
+  else if(!hinweis && !hinweisPw && !new URLSearchParams(window.location.search).get('aktion')) zeigeAdminForm(true);
 }
 async function tryUnlock(){
   // trim: beim Kopieren/Einfügen rutschen gern Leerzeichen am Rand mit — die waren nie Teil des Passworts.
