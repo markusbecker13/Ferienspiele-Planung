@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-10-8zo';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zp';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -1249,7 +1249,7 @@ function aktualisiereVwKontenKacheln(){
 // PROTOKOLL, Schritt D: Wer hat was wann getan (nur lesen, alle Admins)
 // ===========================================================================
 const PROT_LABELS = {
-  admin_login: 'Anmeldung', admin_logout: 'Abmeldung', stepup: 'Passwort-Rückfrage', passwort_geaendert: 'Passwort geändert',
+  admin_login: 'Anmeldung', admin_notweg_login: 'Anmeldung über Notweg', admin_logout: 'Abmeldung', stepup: 'Passwort-Rückfrage', passwort_geaendert: 'Passwort geändert',
   geraet_abgemeldet: 'Gerät abgemeldet', alle_geraete_abgemeldet: 'Alle Geräte abgemeldet', geraet_gesperrt: 'Gerät gesperrt',
   konto_bootstrap: 'Erstes Konto angelegt', konto_erstellt: 'Konto angelegt', konto_passwort_zurueckgesetzt: 'Konto-Passwort zurückgesetzt',
   konto_gesperrt: 'Konto gesperrt', konto_entsperrt: 'Konto entsperrt', verwalter_ernannt: 'Zum Verwalter gemacht',
@@ -1469,6 +1469,38 @@ if(urlNewsletter){
 } else {
   verdrahteLockscreen();
 }
+// F2 Variante 2 (2.9.0): Das gemeinsame Admin-Passwort gilt nur noch auf dem Notweg,
+// erreichbar über die App-Adresse mit "?notweg". Jede Nutzung meldet der Server per Mail an alle Admins.
+// Als Funktion (nicht const), damit sie beim Start keinen TDZ-Fehler auslösen kann.
+function istNotwegAdresse(){
+  try{ return new URLSearchParams(window.location.search).has('notweg'); }catch(e){ return false; }
+}
+function notwegAnsichtEinrichten(){
+  const intro = document.getElementById('lockIntro');
+  if(intro) intro.textContent = 'Notweg: Anmeldung mit dem gemeinsamen Admin-Passwort. Nur benutzen, wenn die persönliche Admin-Anmeldung nicht funktioniert. Jede Nutzung bekommen alle Admins per Mail mitgeteilt.';
+  const feld = document.getElementById('lockPassword');
+  if(feld){ feld.placeholder = 'Notweg-Passwort'; feld.setAttribute('aria-label', 'Notweg-Passwort'); }
+  ['adminLoginOeffnenBtn','lockHinweisText'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.style.display = 'none';
+  });
+  const knopf = document.getElementById('lockSubmit');
+  if(knopf) knopf.textContent = 'Über den Notweg anmelden';
+  const zurueck = document.createElement('a');
+  zurueck.href = './';
+  zurueck.id = 'notwegZurueckLink';
+  zurueck.textContent = '← Zur normalen Anmeldung';
+  zurueck.style.cssText = 'display:block; margin-top:12px; font-size:0.9rem; color:#7a7266;';
+  if(knopf && knopf.parentNode) knopf.parentNode.insertBefore(zurueck, knopf.nextSibling);
+}
+function notwegAusAdresseEntfernen(){
+  try{
+    const p = new URLSearchParams(window.location.search);
+    p.delete('notweg');
+    const rest = p.toString();
+    history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
+  }catch(e){}
+}
 function verdrahteLockscreen(){
   document.getElementById('lockSubmit').addEventListener('click', tryUnlock);
   document.getElementById('lockPassword').addEventListener('keydown', (e)=>{
@@ -1516,6 +1548,7 @@ function verdrahteLockscreen(){
   let hinweisPw = '';
   try{ hinweisPw = sessionStorage.getItem('lockHinweisPasswort') || ''; sessionStorage.removeItem('lockHinweisPasswort'); }catch(e){}
   if(hinweisPw && !hinweis) document.getElementById('lockError').textContent = hinweisPw;
+  if(istNotwegAdresse()) notwegAnsichtEinrichten();
 }
 async function tryUnlock(){
   // trim: beim Kopieren/Einfügen rutschen gern Leerzeichen am Rand mit — die waren nie Teil des Passworts.
@@ -1534,8 +1567,17 @@ async function tryUnlock(){
     // (login_check) — kein Passwort-Fingerabdruck mehr im Quelltext, der
     // offline durchprobiert werden könnte. Nutzt dieselbe Fehlversuch-
     // Bremse wie alle anderen passwortgeschützten Aktionen.
-    const json = await epCallOhneAktion({action:'login_check', pass: val});
-    if((json.role === 'admin' || json.role === 'team' || json.role === 'eltern' || json.role === 'mitglied') && json.rolleToken){
+    const notweg = istNotwegAdresse();
+    const json = await epCallOhneAktion(notweg ? {action:'login_check', pass: val, notweg: true} : {action:'login_check', pass: val});
+    if(notweg && json.role === 'admin' && json.rolleToken){
+      userRole = 'admin';
+      rolleToken = json.rolleToken;
+      rolleTokenBis = json.rolleTokenBis;
+      notwegAusAdresseEntfernen();
+    } else if(notweg){
+      document.getElementById('lockError').textContent = 'Das Notweg-Passwort stimmt nicht. Nach 5 Fehlversuchen ist der Notweg bis zu einer Stunde gesperrt, und alle Admins bekommen eine Mail.';
+      return;
+    } else if((json.role === 'admin' || json.role === 'team' || json.role === 'eltern' || json.role === 'mitglied') && json.rolleToken){
       userRole = json.role;
       rolleToken = json.rolleToken;
       rolleTokenBis = json.rolleTokenBis;
@@ -21696,7 +21738,7 @@ const ANLEITUNG_DATEN = {
     <p><strong>Wichtig:</strong> Mit dem Abschluss einer Oberaktion werden alle Anwesenheitsdaten und die Ampel unwiderruflich gelöscht (Aktionen und Termine bleiben). Dasselbe gilt, wenn eine Aktion aus der Oberaktion gelöst oder die Oberaktion gelöscht wird.</p>` },
 
   verwaltung_konten: { titel: 'Verwaltung → Mein Konto & Admin-Konten', modul: null, adminOnly: true, html: `
-    <p>Jede Person der Leitung hat ein <strong>eigenes Konto</strong>; das frühere gemeinsame Admin-Passwort gilt nur noch als Notweg. Erste Anmeldung mit dem Einmalpasswort vom Konten-Verwalter, dann eigenes Passwort festlegen (mindestens 12 Zeichen). Nach 8 falschen Versuchen in 15 Minuten ist das Konto kurz gesperrt. „Angemeldet bleiben" gilt bis zu 30 Tage nach der letzten Nutzung (höchstens 90 Tage), sonst 8 Stunden.</p>
+    <p>Jede Person der Leitung hat ein <strong>eigenes Konto</strong>; das frühere gemeinsame Admin-Passwort gilt nur noch als Notweg (seit 2.9.0 nur über die App-Adresse mit „?notweg“ am Ende; jede Nutzung bekommen alle Admins per Mail, nach 5 Fehlversuchen ist der Notweg bis zu einer Stunde gesperrt). Erste Anmeldung mit dem Einmalpasswort vom Konten-Verwalter, dann eigenes Passwort festlegen (mindestens 12 Zeichen). Nach 8 falschen Versuchen in 15 Minuten ist das Konto kurz gesperrt. „Angemeldet bleiben" gilt bis zu 30 Tage nach der letzten Nutzung (höchstens 90 Tage), sonst 8 Stunden.</p>
     <p><strong>👤 Mein Konto &amp; Geräte</strong> (jeder Admin): Passwort ändern (meldet alle anderen Geräte ab), eigene Geräte ansehen und abmelden, „Alle anderen Geräte abmelden".</p>
     <p><strong>🔐 Admin-Konten</strong> (nur Konten-Verwalter): Konten anlegen (Einmalpasswort wird nur einmal angezeigt), Passwort zurücksetzen, sperren/entsperren, Verwalter-Rolle vergeben, löschen, Geräte eines Kontos abmelden. Vor diesen Aktionen fragt die App das eigene Passwort erneut ab (10 Minuten gültig). Empfehlung: einen zweiten Konten-Verwalter bestimmen.</p>` },
 

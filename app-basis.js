@@ -2,17 +2,22 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-10-8zo';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zp';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '2.8.0';
+window.APP_VERSIONEN.anzeige = '2.9.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '2.9.0', kennung: '8zp', datum: '2026-12-16', punkte: [
+    ['geaendert', 'Das gemeinsame Admin-Passwort funktioniert auf der normalen Anmeldeseite nicht mehr. Es ist nur noch der Notweg \u00fcber die App-Adresse mit \u201e?notweg\u201c am Ende. Im Alltag melden sich Admins mit ihrem pers\u00f6nlichen Konto an.'],
+    ['neu', 'Jede Anmeldung \u00fcber den Notweg schickt eine Mail an alle Admins (Zeit, Ger\u00e4t grob) und steht im Protokoll.'],
+    ['geaendert', 'Der Notweg sperrt sich schon nach 5 falschen Passw\u00f6rtern f\u00fcr bis zu eine Stunde (vorher erst nach 200). Bei der Sperre bekommen alle Admins eine Mail.'],
+  ] },
   { version: '2.8.0', kennung: '8zo', datum: '2026-12-10', punkte: [
     ['geaendert', 'E-Mail-Adresse und Handy-Benachrichtigungen haben jetzt eine eigene Kachel \u201eBenachrichtigungen\u201c auf der Startseite der Teamenden. Bisher waren sie nur im Bereich \u201eAllgemein\u201c erreichbar, also nur mit dessen Freischaltung. Ohne Adresse gab es weder \u201ePIN vergessen?\u201c per E-Mail noch Erinnerungen.'],
     ['neu', 'Notfall-Karte ohne Verbindung auch vor der Anmeldung: Auf der Anmeldeseite und bei \u201eWer bist du?\u201c erscheint ohne Netz ein roter Knopf \u201eNotfall-Karte (gespeicherter Stand)\u201c, solange auf dem Ger\u00e4t noch eine Anmeldung gilt. Bisher kam die Leitung ohne Netz gar nicht in die App, und Teamende ohne gemerkten Namen kamen nicht an die Notfall-Karte.'],
