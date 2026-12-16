@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zp';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zq';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -540,6 +540,14 @@ async function altePasswortSpeicherungUmstellen(){
 document.addEventListener('visibilitychange', function(){
   if(document.visibilityState === 'visible' && rolleSitzungLesen()) rolleTokenErneuernFallsNoetig();
 });
+// 3.0.0 (Anmeldung neu, Stufe 2+3): ein Konto pro Person, mehrere Rollen, Ansicht umschaltbar.
+let kontoAnsicht = null;          // 'admin' | 'team' | 'mitglied' (nur bei Konto-Anmeldung)
+let kontoRollenListe = [];        // vom Server: z. B. ['admin','team']
+let kontoMitgliedId = '';         // Mitglieder-Eintrag des Kontos (falls vorhanden)
+let kontoIstVorstand = false;
+const KONTO_ANSICHT_KEY = 'kontoAnsicht';
+// Konto-eigene Aktionen laufen immer ohne Ansicht (wie beim Server, KONTO_SELBST_AKTIONEN)
+const KONTO_SELBST_AKTIONEN = new Set(['admin_ich','admin_passwort_aendern','admin_abmelden','admin_token_erneuern','admin_meine_geraete','admin_geraet_abmelden','admin_alle_geraete_abmelden','admin_stepup','login_check']);
 let adminKontoModus = false;      // true, solange ein persoenliches Konto angemeldet ist
 let adminZugriff = null;          // {token, bis} nur im Arbeitsspeicher
 let adminKontoInfo = null;        // {name, kontenVerwalter, ...}
@@ -652,8 +660,11 @@ async function adminSitzungStart(){
   try{
     await adminTokenErneuern();
     currentAuthPass = adminZugriff.token;
+    // 3.0.0: Rollen des Kontos holen (alte Server ohne Rollen: Konto = Admin)
+    const ich = await epCallOhneAktion({action: 'admin_ich', pass: currentAuthPass});
+    if(ich && ich.konto) adminKontoInfo = ich.konto;
     lock.classList.remove('lock-wartet');
-    unlockApp();
+    await kontoStarten({rollen: ich ? ich.rollen : undefined, konto: adminKontoInfo, mitgliedId: ich ? ich.mitgliedId : '', istVorstand: ich ? ich.istVorstand : false});
   }catch(e){
     lock.classList.remove('lock-wartet');
     let hinweis;
@@ -686,7 +697,7 @@ async function adminKontoLogin(){
     try{ localStorage.setItem('adminMerkenWahl', merken ? '1' : '0'); }catch(e){}
     adminSitzungUebernehmen(a, merken);
     document.getElementById('adminPw').value = '';
-    unlockApp();
+    await kontoStarten(a);
   }catch(e){
     const msg = String(e && e.message || '');
     fehlerEl.textContent =
@@ -697,6 +708,113 @@ async function adminKontoLogin(){
   }finally{
     btn.disabled = false;
   }
+}
+
+// ===========================================================================
+// 3.0.0: Ein Konto, mehrere Rollen. Nach der Anmeldung bestimmt die gemerkte
+// Ansicht (falls das Konto die Rolle noch hat) bzw. die "hoechste" Rolle, wo es
+// losgeht. Fuer team/mitglied schickt epCallRoh das Feld "ansicht" mit; der
+// Server setzt die Identitaet aus dem Konto (kein Name, keine PIN, kein personToken).
+// ===========================================================================
+function kontoAnsichtBestimmen(rollen){
+  let gemerkt = '';
+  try{ gemerkt = localStorage.getItem(KONTO_ANSICHT_KEY) || ''; }catch(e){}
+  if(gemerkt && rollen.indexOf(gemerkt) >= 0) return gemerkt;
+  if(rollen.indexOf('admin') >= 0) return 'admin';
+  if(rollen.indexOf('team') >= 0) return 'team';
+  if(rollen.indexOf('mitglied') >= 0) return 'mitglied';
+  return null;
+}
+function kontoAnsichtName(r){
+  return r === 'admin' ? 'Leitung (Admin)' : r === 'team' ? 'Team' : (kontoIstVorstand ? 'Mitglieder / Vorstand' : 'Mitglieder');
+}
+async function kontoStarten(daten){
+  daten = daten || {};
+  const konto = daten.konto || adminKontoInfo || {};
+  // Alter Server ohne Rollen: jedes Konto war ein Admin-Konto.
+  kontoRollenListe = Array.isArray(daten.rollen) ? daten.rollen.slice() : (konto.istAdmin === false ? [] : ['admin']);
+  kontoMitgliedId = daten.mitgliedId || '';
+  kontoIstVorstand = !!daten.istVorstand;
+  kontoAnsicht = kontoAnsichtBestimmen(kontoRollenListe);
+  if(!kontoAnsicht){
+    adminSitzungLoeschen();
+    try{ sessionStorage.setItem('lockHinweis', 'Für deinen Zugang ist zurzeit kein Bereich freigeschaltet. Bitte wende dich an die Leitung.'); }catch(e){}
+    location.reload();
+    return;
+  }
+  if(kontoAnsicht === 'admin'){
+    userRole = 'admin';
+  }else if(kontoAnsicht === 'team'){
+    userRole = 'team';
+    teamPersonId = String(konto.personId || '');
+    personToken = '';
+  }else{
+    userRole = 'mitglied';
+    mitgliedId = kontoMitgliedId;
+    mitgliedToken = '';
+  }
+  if(kontoAnsicht !== 'admin' && konto.name) myName = konto.name;
+  ansichtUmschalterZeigen();
+  if(kontoAnsicht !== 'admin' && konto.mussPasswortAendern){
+    // Einmalpasswort: erst eigenes Passwort festlegen (der Admin-Weg macht das in unlockApp)
+    document.getElementById('lockscreen').style.display = 'none';
+    const ok = await zeigePasswortWechselDialog(true);
+    if(!ok) return;
+  }
+  unlockApp();
+}
+function ansichtUmschalterZeigen(){
+  const alt = document.getElementById('ansichtUmschalter');
+  if(alt && alt.parentNode) alt.parentNode.removeChild(alt);
+  if(!adminKontoModus || kontoRollenListe.length < 2) return;
+  const box = document.createElement('div');
+  box.id = 'ansichtUmschalter';
+  box.style.cssText = 'position:fixed; top:8px; right:8px; z-index:1001; background:#fff; border:1px solid #e5ddd0; border-radius:999px; padding:3px 6px 3px 10px; box-shadow:0 2px 8px rgba(0,0,0,0.12); font-size:0.85rem; display:flex; align-items:center; gap:6px;';
+  const lab = document.createElement('label');
+  lab.htmlFor = 'ansichtUmschalterWahl';
+  lab.textContent = 'Ansicht:';
+  lab.style.color = '#7a7266';
+  const sel = document.createElement('select');
+  sel.id = 'ansichtUmschalterWahl';
+  sel.style.cssText = 'border:none; background:transparent; font-size:0.85rem; padding:2px; max-width:170px;';
+  kontoRollenListe.forEach(function(r){
+    const o = document.createElement('option');
+    o.value = r; o.textContent = kontoAnsichtName(r);
+    if(r === kontoAnsicht) o.selected = true;
+    sel.appendChild(o);
+  });
+  sel.addEventListener('change', function(){
+    try{ localStorage.setItem(KONTO_ANSICHT_KEY, sel.value); }catch(e){}
+    location.reload(); // frischer Start in der neuen Ansicht, keine Reste der alten im Speicher
+  });
+  box.appendChild(lab);
+  box.appendChild(sel);
+  document.body.appendChild(box);
+}
+// "Mein Konto" fuer Team/Mitglieder (Admins haben die Kachel in der Verwaltung)
+function zeigeMeinKontoDialog(){
+  const k = adminKontoInfo || {};
+  kdDialog(
+    '<h3 style="margin:0 0 8px 0;">👤 Mein Konto</h3>' +
+    '<p class="dlg-text">Angemeldet als <strong>' + escapeHtml(k.name || '') + '</strong> (Anmeldename <strong>' + escapeHtml(k.anmeldename || '') + '</strong>).</p>' +
+    '<div style="display:flex; flex-direction:column; gap:8px; margin:6px 0 10px 0;">' +
+    '<button type="button" class="btn" id="mkPwBtn">🔑 Passwort ändern</button>' +
+    '<button type="button" class="btn ghost" id="mkGeraeteBtn">Alle anderen Geräte abmelden</button>' +
+    '</div><div class="err" id="mkStatus" role="status"></div>' +
+    '<div class="dlg-knoepfe"><button type="button" class="btn ghost" id="mkZu">Schließen</button></div>',
+    function(ov, zu){
+      document.getElementById('mkZu').addEventListener('click', zu);
+      document.getElementById('mkPwBtn').addEventListener('click', function(){ zu(); zeigePasswortWechselDialog(false); });
+      document.getElementById('mkGeraeteBtn').addEventListener('click', async function(){
+        const st = document.getElementById('mkStatus');
+        st.textContent = '';
+        try{
+          const r = await epCallOhneAktion({action: 'admin_alle_geraete_abmelden', pass: currentAuthPass});
+          st.textContent = (r.anzahl || 0) + ' andere(s) Gerät(e) abgemeldet. Dieses Gerät bleibt angemeldet.';
+        }catch(e){ st.textContent = e.message; }
+      });
+    }
+  );
 }
 
 // Abmelden: Geraet auch auf dem Server abmelden (best effort), dann Seite neu laden.
@@ -1518,11 +1636,15 @@ function verdrahteLockscreen(){
   // Admin-Anmeldung mit persoenlichem Konto (Schritt B)
   const wechsel = document.getElementById('adminLoginOeffnenBtn');
   const box = document.getElementById('adminLoginBox');
-  const pwBereich = ['lockIntro','lockPwWrap','lockSubmit','lockHinweisText'].map(id=>document.getElementById(id));
+  // 3.0.0: Das Formular „Anmeldename + Passwort“ ist der Normalfall (Leitung, Team, Mitglieder).
+  // Das gemeinsame Passwort bleibt fuer Eltern-Links, den Notweg und den Uebergang erreichbar.
+  const pwBereich = ['lockPwWrap','lockSubmit'].map(id=>document.getElementById(id));
   function zeigeAdminForm(an){
     box.style.display = an ? 'block' : 'none';
     pwBereich.forEach(el=>{ if(el) el.style.display = an ? 'none' : ''; });
-    wechsel.textContent = an ? '← Zurück zur Passwort-Eingabe' : '🔑 Admin-Anmeldung mit persönlichem Konto';
+    const intro = document.getElementById('lockIntro');
+    if(intro) intro.style.display = an ? 'none' : '';
+    wechsel.textContent = an ? 'Mit gemeinsamem Passwort anmelden (Eltern / Übergang)' : '🔑 Mit Anmeldename und Passwort anmelden';
     document.getElementById('lockError').textContent = '';
     if(an) document.getElementById('adminName').focus(); else document.getElementById('lockPassword').focus();
   }
@@ -1549,6 +1671,8 @@ function verdrahteLockscreen(){
   try{ hinweisPw = sessionStorage.getItem('lockHinweisPasswort') || ''; sessionStorage.removeItem('lockHinweisPasswort'); }catch(e){}
   if(hinweisPw && !hinweis) document.getElementById('lockError').textContent = hinweisPw;
   if(istNotwegAdresse()) notwegAnsichtEinrichten();
+  // 3.0.0: Standard = Konto-Formular; gemeinsames Passwort nur bei Eltern-Link, Notweg oder Hinweis dazu
+  else if(!hinweis && !hinweisPw && !currentAktionId) zeigeAdminForm(true);
 }
 async function tryUnlock(){
   // trim: beim Kopieren/Einfügen rutschen gern Leerzeichen am Rand mit — die waren nie Teil des Passworts.
@@ -1615,7 +1739,7 @@ function applyRoleRestrictions(){
   const visSel = document.getElementById('todo_visibility');
   if(visSel) visSel.style.display = isAdmin() ? 'inline-block' : 'none';
   if(isAdmin()) return;
-  ['gnManageCard','gAddCard','peAddCard','ztManageCard','krankManageCard','bedarfManageCard'].forEach(id=>{
+  ['gnManageCard','gAddCard','peAddCard','ztManageCard','krankManageCard','bedarfManageCard','diManageCard','diGruppenCard'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.style.display = 'none';
   });
@@ -2249,6 +2373,15 @@ async function zeigeSitzungenBereich(vonWo){
   // Mitglieder: eigener Abmelden-Knopf (Identität bleibt gemerkt, wie beim Team); "Zurück" heißt hier "Andere Person wählen".
   document.getElementById('sitzMeineAbmeldenBtn').style.display = vonWo === 'mitglied' ? 'block' : 'none';
   document.getElementById('sitzMeineZurueckBtn').textContent = vonWo === 'mitglied' ? 'Andere Person wählen' : 'Zurück';
+  { // 3.0.0: Mitglied ueber Konto -> kein Personenwechsel, dafuer Mein Konto
+    const kontoMg = vonWo === 'mitglied' && adminKontoModus && kontoAnsicht === 'mitglied';
+    const zur = document.getElementById('sitzMeineZurueckBtn');
+    if(zur) zur.style.display = kontoMg ? 'none' : '';
+    const oben = document.querySelector('#sitzungenScreen .zurueck-oben');
+    if(oben) oben.style.display = kontoMg ? 'none' : '';
+    const mk = document.getElementById('sitzMeinKontoBtn');
+    if(mk) mk.style.display = kontoMg ? 'block' : 'none';
+  }
   alleAuswahlScreensAusblenden();
   document.getElementById('sitzungenScreen').style.display = 'grid';
   document.getElementById('sitzMeineError').textContent = '';
@@ -2401,6 +2534,13 @@ function teamBadgeSetzen(id, n, text){
 }
 async function zeigeTeamAktionsUebersicht(ansicht){
   teamAnsichtWechseln(ansicht || 'menue');
+  { // 3.0.0: Konto-Ansicht
+    const konto = adminKontoModus && kontoAnsicht === 'team';
+    const andere = document.getElementById('teamAndereIdentitaetBtn');
+    if(andere) andere.style.display = konto ? 'none' : '';
+    const mk = document.getElementById('teamMeinKontoBtn');
+    if(mk) mk.style.display = konto ? 'block' : 'none';
+  }
   if(pushZielOffen) setTimeout(pushZielAnwenden, 0);
   datenschutzPruefen();
   alleAuswahlScreensAusblenden();
@@ -2584,6 +2724,8 @@ document.getElementById('teamAndereIdentitaetBtn').addEventListener('click', ()=
   zeigeTeamIdentifikation();
 });
 document.getElementById('teamAktionsAbmeldenBtn').addEventListener('click', logoutApp);
+document.getElementById('teamMeinKontoBtn').addEventListener('click', zeigeMeinKontoDialog);
+document.getElementById('sitzMeinKontoBtn').addEventListener('click', zeigeMeinKontoDialog);
 
 // ================================================================
 // ALLGEMEIN: aktionsübergreifender Bereich, KEINE Aktion. Admin trägt
@@ -3248,6 +3390,45 @@ function vwZgPassend(z, f){
   if(f.pos && z.position_id!==f.pos) return false;
   return true;
 }
+// 3.0.0: Zugang (Konto) je Person – einrichten, zuruecksetzen, sperren, loeschen (alle Admins, E8)
+function vwZugangStatusHtml(p){
+  const z = p.zugang;
+  if(!z) return '<span style="font-size:0.8rem; color:#7a7266;">Noch kein Zugang</span>';
+  const teile = ['Zugang: <strong>' + escapeHtml(z.anmeldename || '') + '</strong>'];
+  if(z.istAdmin) teile.push('Admin-Konto');
+  if(z.einmalPasswortOffen) teile.push('Einmalpasswort noch nicht ersetzt');
+  if(!z.aktiv) teile.push('<span style="color:#b3261e;">gesperrt</span>');
+  if(z.gesperrtMinuten) teile.push('<span style="color:#b3261e;">Wartezeit nach Fehlversuchen: noch ' + escapeHtml(String(z.gesperrtMinuten)) + ' Min.</span>');
+  if(z.letzterLogin) teile.push('zuletzt angemeldet ' + escapeHtml(kdDatum(z.letzterLogin)));
+  return '<span style="font-size:0.8rem; color:#7a7266;">' + teile.join(' · ') + '</span>';
+}
+function vwZugangKnoepfeHtml(p, name){
+  const z = p.zugang;
+  const d = ' type="button" data-id="' + escapeHtml(p.id) + '" data-name="' + escapeHtml(name) + '"';
+  if(!z) return '<button class="btn ghost vwZugEinrichten"' + d + '>🔑 Zugang einrichten</button>';
+  if(z.istAdmin) return '';
+  return '<button class="btn ghost vwZugReset"' + d + '>Passwort zurücksetzen</button>' +
+    (z.aktiv ? '<button class="btn ghost vwZugSperren"' + d + '>Sperren</button>' : '<button class="btn ghost vwZugEntsperren"' + d + '>Entsperren</button>') +
+    '<button class="btn ghost vwZugLoeschen"' + d + '>Zugang löschen</button>';
+}
+function zeigeEinmalPasswortDialog(name, anmeldename, einmal, hinweis){
+  return new Promise(function(fertig){
+    kdDialog(
+      '<h3 style="margin:0 0 8px 0;">🔑 Zugang für ' + escapeHtml(name) + '</h3>' +
+      '<p class="dlg-text">Das Einmalpasswort wird <strong>nur jetzt</strong> angezeigt. Gib es persönlich oder am Telefon weiter, nicht per Messenger oder Mail. Bei der ersten Anmeldung legt die Person ihr eigenes Passwort fest (mindestens 12 Zeichen).</p>' +
+      '<div class="dlg-label">Anmeldename</div>' +
+      '<div style="font-family:monospace; font-size:1.2rem; background:#FAF7F0; border:1px solid var(--line,#e5dfd3); border-radius:8px; padding:8px 12px; margin:0 0 8px 0;">' + escapeHtml(anmeldename) + '</div>' +
+      '<div class="dlg-label">Einmalpasswort</div>' +
+      '<div style="font-family:monospace; font-size:1.4rem; letter-spacing:1px; text-align:center; background:#FAF7F0; border:1px solid var(--line,#e5dfd3); border-radius:8px; padding:12px; margin:0 0 10px 0;">' + escapeHtml(einmal) + '</div>' +
+      (hinweis ? '<p class="dlg-text" style="color:#b45309;">' + escapeHtml(hinweis) + '</p>' : '') +
+      '<div class="dlg-knoepfe"><button type="button" class="btn" id="kdEinmalOk">Habe ich notiert</button></div>',
+      function(ov, zu){
+        document.getElementById('kdEinmalOk').addEventListener('click', function(){ zu(); fertig(); });
+        document.getElementById('kdEinmalOk').focus();
+      }
+    );
+  });
+}
 function vwPersZeileHtml(p, zgs){
   const name = (p.vorname||'') + ' ' + (p.nachname||'');
   const alle = vwZgCache.filter(z=>z.person_id===p.id);
@@ -3257,11 +3438,11 @@ function vwPersZeileHtml(p, zgs){
     '<div style="flex:1; min-width:180px;"><strong>' + escapeHtml(name) + '</strong>' +
     (aktAnz>1 ? ' <span style="font-size:0.8rem; color:#6b3fa0;">· ' + aktAnz + ' Zugehörigkeiten gleichzeitig</span>' : '') + '<br>' +
     (zgs.length ? zgs.map(vwZgBadge).join('') : '<span style="font-size:0.85rem; color:#7a7266;">keine passende Zugehörigkeit</span>') + '<br>' +
-    '<span style="font-size:0.8rem; color:' + (p.pin_gesperrt ? '#b3261e' : '#7a7266') + ';">' + escapeHtml(pinStatusText(p)) + '</span></div>' +
+    vwZugangStatusHtml(p) + '</div>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
     '<button class="btn ghost vwZgToggle" type="button" data-id="' + escapeHtml(p.id) + '">🏷 Zugehörigkeiten</button>' +
     '<button class="btn ghost vwPersEdit" type="button" data-id="' + escapeHtml(p.id) + '">✏️ Bearbeiten</button>' +
-    ((p.pin_gesetzt || p.pin_gesperrt) ? '<button class="btn ghost vwPersPinReset" type="button" data-id="' + escapeHtml(p.id) + '" data-name="' + escapeHtml(name) + '">PIN zurücksetzen</button>' : '<button class="btn ghost vwPersStartcode" type="button" data-id="' + escapeHtml(p.id) + '" data-name="' + escapeHtml(name) + '">🔑 Startcode erzeugen</button>') +
+    vwZugangKnoepfeHtml(p, name) +
     '<button class="btn ghost vwPersDel" type="button" data-id="' + escapeHtml(p.id) + '">🗑 Löschen</button>' +
     '</div>' +
     '<div class="vwZgPanel" id="vwZgPanel_' + escapeHtml(p.id) + '" style="display:' + (offen?'block':'none') + '; width:100%;">' + (offen ? vwZgPanelHtml(p.id) : '') + '</div>' +
@@ -3499,6 +3680,43 @@ document.getElementById('vwPersonenInhalt').addEventListener('click', async (ev)
       await renderVwPersonen();
       statusEl.textContent = `${p.vorname} ${p.nachname} wurde gelöscht.`;
     }catch(e){ statusEl.textContent = '⚠️ '+e.message; }
+    return;
+  }
+  // ---- 3.0.0: Zugaenge ----
+  const zugBtn = ev.target.closest('.vwZugEinrichten, .vwZugReset, .vwZugSperren, .vwZugEntsperren, .vwZugLoeschen');
+  if(zugBtn){
+    const st = document.getElementById('vwPersStatus');
+    const personId = zugBtn.dataset.id, name = zugBtn.dataset.name;
+    st.textContent = '';
+    try{
+      if(zugBtn.classList.contains('vwZugEinrichten')){
+        const v = await epCallOhneAktion({action:'admin_zugang_vorschlag', pass: currentAuthPass, personId});
+        const wunsch = await eingabe('Anmeldename für ' + name + ' (Kleinbuchstaben ohne Umlaute, z. B. lisa.mueller):', v.anmeldename || '');
+        if(wunsch === null) return;
+        const r = await epCallOhneAktion({action:'admin_zugang_einrichten', pass: currentAuthPass, personId, anmeldename: String(wunsch).trim().toLowerCase()});
+        await zeigeEinmalPasswortDialog(name, r.anmeldename, r.einmalPasswort, r.hinweis);
+        st.textContent = 'Zugang für ' + name + ' eingerichtet.';
+      }else if(zugBtn.classList.contains('vwZugReset')){
+        if(!(await bestaetigen('Passwort von ' + name + ' zurücksetzen? Die Person bekommt ein neues Einmalpasswort, alle ihre Geräte werden abgemeldet. Eine Wartezeit nach Fehlversuchen wird aufgehoben.', {ok: 'Zurücksetzen', gefahr: false}))) return;
+        const r = await epCallOhneAktion({action:'admin_zugang_passwort_zuruecksetzen', pass: currentAuthPass, personId});
+        await zeigeEinmalPasswortDialog(name, r.anmeldename, r.einmalPasswort, null);
+        st.textContent = 'Passwort von ' + name + ' zurückgesetzt.';
+      }else if(zugBtn.classList.contains('vwZugSperren')){
+        if(!(await bestaetigen('Zugang von ' + name + ' sperren? Alle Geräte werden sofort abgemeldet. Entsperren ist jederzeit möglich.', {ok: 'Sperren', gefahr: true}))) return;
+        await epCallOhneAktion({action:'admin_zugang_sperren', pass: currentAuthPass, personId});
+        st.textContent = 'Zugang von ' + name + ' gesperrt.';
+      }else if(zugBtn.classList.contains('vwZugEntsperren')){
+        await epCallOhneAktion({action:'admin_zugang_entsperren', pass: currentAuthPass, personId});
+        st.textContent = 'Zugang von ' + name + ' entsperrt.';
+      }else{
+        if(!(await bestaetigen('Zugang von ' + name + ' löschen? Die Person kann sich dann nicht mehr anmelden. Die Person selbst bleibt in der Kartei.', {ok: 'Zugang löschen', gefahr: true}))) return;
+        await epCallOhneAktion({action:'admin_zugang_loeschen', pass: currentAuthPass, personId});
+        st.textContent = 'Zugang von ' + name + ' gelöscht.';
+      }
+      const merk = st.textContent;
+      await renderVwPersonen();
+      document.getElementById('vwPersStatus').textContent = merk;
+    }catch(e){ document.getElementById('vwPersStatus').textContent = '⚠️ ' + e.message; }
     return;
   }
   const scBtn = ev.target.closest('.vwPersStartcode');
@@ -17458,6 +17676,8 @@ async function epCallRoh(payload){
   const bauen = async function(){
     const p = {...payload, pass: await holeAdminZugriff()};
     if(p.stepup === undefined && adminStepup && adminStepup.bis - Date.now() > 5000) p.stepup = adminStepup.token;
+    // 3.0.0: Team-/Mitglieder-Ansicht eines Kontos (der Server setzt die Identitaet selbst)
+    if(p.ansicht === undefined && (kontoAnsicht === 'team' || kontoAnsicht === 'mitglied') && !KONTO_SELBST_AKTIONEN.has(p.action)) p.ansicht = kontoAnsicht;
     return p;
   };
   try{
@@ -21717,11 +21937,13 @@ const ANLEITUNG_DATEN = {
     <p><strong>Team (Allgemein → Spiele):</strong> Katalog aller veröffentlichten Spiele mit Suche (Titel/Beschreibung) sowie Filtern nach Kategorie und Drinnen/Draußen. Über „+ Spiel vorschlagen" reichst du ein neues Spiel ein. Es ist bis zur Entscheidung nur für dich sichtbar. Unter „Meine eingereichten Vorschläge" siehst du den Status („Wartet auf Kontrolle" oder „Abgelehnt" mit Grund, falls angegeben). Sobald ein Vorschlag veröffentlicht ist, erscheint er im normalen Katalog.</p>
     <p><strong>Admin (Verwaltung → Spiele):</strong> „+ Neues Spiel" legt ein Spiel direkt an (Titel und Kategorie sind Pflicht; Altersgruppe, Teilnehmerzahl, Material und Ort sind optional). Offene Vorschläge lassen sich veröffentlichen, vorher bearbeiten oder mit optionalem Grund ablehnen. Veröffentlichte Spiele im Katalog können bearbeitet oder gelöscht werden.</p>` },
 
-  anmelden: { titel: 'Anmelden & PIN vergessen', modul: null, adminOnly: false, html: `
-    <p><strong>Team und Mitglieder:</strong> Zuerst das gemeinsame Passwort, dann den eigenen Namen eintippen (es gibt keine Namensliste; die Leitung legt dich vorher in der Kartei an) und die persönliche PIN. Bei der ersten Anmeldung brauchst du einen Startcode, den du persönlich von der Leitung bekommst, und legst damit deine PIN (6 Ziffern) selbst fest. Ältere PINs mit 4 oder 5 Ziffern gelten weiter. Nach dreimal hintereinander gesperrter PIN bleibt sie gesperrt, bis die Leitung sie zurücksetzt. Danach merkt sich das Gerät, wer du bist: nach „Abmelden" genügt beim nächsten Mal das gemeinsame Passwort. Mit „Ich bin jemand anderes" (Team) bzw. „Andere Person wählen" (Mitglieder) vergisst das Gerät dich wieder.</p>
-    <p><strong>An einem fremden Gerät</strong> erst „Ich bin jemand anderes" bzw. „Andere Person wählen", dann „Abmelden" — sonst kommt die nächste Person mit dem gemeinsamen Passwort in dein Profil.</p>
-    <p><strong>PIN vergessen?</strong> Im PIN-Schritt auf „PIN vergessen? Link per E-Mail anfordern" tippen. Ist für dich eine E-Mail-Adresse hinterlegt, kommt ein Link (60 Minuten gültig, nur einmal nutzbar, höchstens 3 pro Stunde; ggf. Spam-Ordner prüfen). Er führt zu „Neue PIN festlegen". Die App verrät bewusst nicht, ob eine Adresse hinterlegt ist. Ohne Adresse: bei der Leitung melden, die kann die PIN in „Verwaltung → Personen" zurücksetzen.</p>
-    <p><strong>Admin:</strong> Anmeldung mit persönlichem Konto (siehe „Mein Konto &amp; Geräte"); „Auf diesem Gerät angemeldet bleiben" nur auf dem eigenen Gerät. <strong>Eltern:</strong> Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes.</p>` },
+  anmelden: { titel: 'Anmelden & Passwort vergessen', modul: null, adminOnly: false, html: `
+    <p><strong>Seit Version 3.0.0 hat jede Person einen eigenen Zugang:</strong> Leitung, Teamende und Mitglieder melden sich mit <strong>Anmeldename und eigenem Passwort</strong> an. Anmeldename und ein Einmalpasswort bekommst du persönlich von der Leitung. Bei der ersten Anmeldung legst du dein eigenes Passwort fest (mindestens 12 Zeichen, am besten drei oder vier Wörter).</p>
+    <p><strong>Auf diesem Gerät angemeldet bleiben</strong> nur auf dem eigenen Gerät ankreuzen. „Abmelden" meldet wirklich ab; danach braucht das Gerät wieder Anmeldename und Passwort.</p>
+    <p><strong>Mehrere Rollen?</strong> Wer z. B. Leitung und Teamende ist, wählt oben rechts unter „Ansicht" zwischen Leitung, Team und Mitglieder. Die App lädt dann neu, eine zweite Anmeldung ist nicht nötig. Die gewählte Ansicht merkt sich das Gerät.</p>
+    <p><strong>Passwort vergessen?</strong> Die Leitung setzt es in „Verwaltung → Personen" zurück und gibt dir ein neues Einmalpasswort. Nach mehreren falschen Passwörtern wartet die Anmeldung erst 15 Minuten, bei Wiederholung 1, 4 und höchstens 24 Stunden; eine Dauersperre gibt es nicht. Das Zurücksetzen durch die Leitung hebt die Wartezeit auf.</p>
+    <p><strong>Mein Konto:</strong> Teamende und Mitglieder finden „👤 Mein Konto" auf ihrer Startseite (Passwort ändern, andere Geräte abmelden), die Leitung in der Verwaltung.</p>
+    <p><strong>Eltern:</strong> Link vom Jugendwerk und das Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes. <strong>Übergang:</strong> Solange die gemeinsamen Team-/Mitglieder-Passwörter noch gelten, erreichst du sie über „Mit gemeinsamem Passwort anmelden".</p>` },
 
   datenschutzhinweis: { titel: 'Datenschutzhinweis beim ersten Anmelden', modul: null, adminOnly: false, html: `
     <p>Nach dem ersten Anmelden erscheint für jede Rolle ein Datenschutzhinweis (drei Texte: Eltern, Team/Mitglieder, Leitung), der einmal mit „Zur Kenntnis genommen" bestätigt wird. Rechtlich ist das eine Information nach Art. 13 DSGVO, keine Einwilligung.</p>
@@ -21729,7 +21951,8 @@ const ANLEITUNG_DATEN = {
 
   verwaltung_personen: { titel: 'Verwaltung → Personen (Kartei)', modul: null, adminOnly: true, html: `
     <p>Die Kartei aller Personen, die sich als Team anmelden können. Teamende und Mitglieder sehen keine Namensliste mehr und tippen ihren Namen selbst ein — deshalb muss jede Person vorher hier angelegt werden (Schreibweise wie beim späteren Login; Groß-/Kleinschreibung egal; gleiche Namen sind nicht möglich).</p>
-    <p>In der Liste steht „PIN gesetzt" bzw. „noch keine PIN". <strong>Bearbeiten</strong> korrigiert den Namen (bestehende Personaleinsätze ändern sich nicht mit). <strong>PIN zurücksetzen</strong>: die Person vergibt beim nächsten Login eine neue — Teamende und Mitglieder können das mit hinterlegter E-Mail-Adresse auch selbst per Link. <strong>Löschen</strong> ist unwiderruflich (vollen Namen zur Bestätigung eintippen) und geht nicht, solange die Person im Personaleinsatz einer Aktion steht.</p>
+    <p><strong>Zugang (seit 3.0.0):</strong> Unter jedem Namen steht, ob die Person einen Zugang hat (Anmeldename, ob das Einmalpasswort schon ersetzt ist, gesperrt, Wartezeit, letzte Anmeldung). <strong>🔑 Zugang einrichten</strong> schlägt einen Anmeldenamen ohne Umlaute vor (z. B. lisa.mueller; bei Doppelung mit Zahl) und zeigt einmalig das Einmalpasswort — persönlich weitergeben. <strong>Passwort zurücksetzen</strong> erzeugt ein neues Einmalpasswort, meldet alle Geräte ab und hebt eine Wartezeit auf. <strong>Sperren/Entsperren</strong> und <strong>Zugang löschen</strong> (die Person bleibt in der Kartei). Das dürfen alle Admins. Admin-Konten verwaltet der Konten-Verwalter unter „Admin-Konten". Team-Ansicht bekommt, wer die aktuelle Zugehörigkeit „Team" hat (oder Admin ist; neu angelegte Personen bekommen „Team ab heute" automatisch); die Mitglieder-Ansicht, wer bei „Sitzungen → Mitglieder" mit dieser Person verknüpft ist.</p>
+    <p><strong>Bearbeiten</strong> korrigiert den Namen (bestehende Personaleinsätze ändern sich nicht mit). <strong>Löschen</strong> ist unwiderruflich (vollen Namen zur Bestätigung eintippen) und geht nicht, solange die Person im Personaleinsatz einer Aktion steht; ein Team-/Mitglieder-Zugang wird dabei mitgelöscht, ein Admin-Konto muss vorher der Konten-Verwalter löschen.</p>
     <p><strong>🏷 Zugehörigkeiten:</strong> jede Person kann mehrere gleichzeitig haben (Admin, Teamende, Vorstand, Mitglied), jeweils mit „Seit" und optional „Bis"; „Heute beenden" lässt den Eintrag als ehemalig stehen. Bei Vorstand zusätzlich die Position (Vorsitz, Kasse, Schriftführung, Beisitz, Revisor; weitere unter „Vorstandspositionen verwalten"). Suche und Filter nach Kategorie, Position, aktuell/ehemalig. Die Zugehörigkeit „Mitglied" legt keinen Login an — den erzeugst du unter „Sitzungen → Mitglieder".</p>` },
 
   verwaltung_oberaktionen: { titel: 'Verwaltung → Oberaktionen', modul: null, adminOnly: true, html: `

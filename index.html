@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-16-8zp">
+<meta name="app-version" content="2026-12-16-8zq">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -48,7 +48,7 @@
     <div class="err" id="lockError" role="alert" aria-live="polite"></div>
     <button class="btn" id="lockSubmit" style="width:100%;">Öffnen</button>
     <div id="adminLoginBox" style="display:none; text-align:left;">
-      <p style="margin:0 0 10px 0; font-size:0.9rem; color:#7a7266;">Admin-Anmeldung mit deinem persönlichen Konto.</p>
+      <p style="margin:0 0 10px 0; font-size:0.9rem; color:#7a7266;">Melde dich mit deinem Anmeldenamen und deinem Passwort an (Leitung, Team und Mitglieder).</p>
       <label class="lock-label" for="adminName">Anmeldename</label>
       <input type="text" id="adminName" autocomplete="username" autocapitalize="none" spellcheck="false" style="width:100%; box-sizing:border-box; margin-bottom:10px;">
       <label class="lock-label" for="adminPw">Passwort</label>
@@ -62,8 +62,9 @@
     </div>
     <button type="button" class="btn ghost" id="adminLoginOeffnenBtn" style="width:100%; margin-top:10px;">🔑 Admin-Anmeldung mit persönlichem Konto</button>
     <p id="lockHinweisText" style="font-size:0.8rem; color:#7a7266; margin:14px 0 0 0; text-align:left;">
+      <strong>Erste Anmeldung:</strong> Anmeldename und Einmalpasswort bekommst du persönlich von der Leitung. Danach legst du dein eigenes Passwort fest.<br>
       <strong>Eltern:</strong> Bitte den Link vom Jugendwerk benutzen und das dazu mitgeteilte Passwort eingeben.<br>
-      <strong>Passwort vergessen?</strong> Frag bitte beim Jugendwerk-Team nach.
+      <strong>Passwort vergessen?</strong> Die Leitung setzt es dir zurück.
     </p>
     <p style="font-size:0.8rem; margin:8px 0 0 0; text-align:left;"><a href="#" id="lockDatenschutzLink" style="color:#7a7266;">📄 Datenschutzhinweis lesen</a></p>
   </div>
@@ -346,6 +347,7 @@
     </div>
     <div class="err" id="teamAktionsError"></div>
     <button class="btn ghost" id="teamAndereIdentitaetBtn" style="width:100%; margin-top:14px; border-top:1px solid #e5ddd0; padding-top:14px;">Ich bin jemand anderes</button>
+    <button class="btn ghost" id="teamMeinKontoBtn" style="width:100%; margin-top:6px; display:none;">👤 Mein Konto (Passwort, Geräte)</button>
     <button class="btn ghost" id="teamAktionsAbmeldenBtn" style="width:100%; margin-top:6px;">Abmelden</button>
     <div class="app-version" data-app-version></div>
     </div>
@@ -664,6 +666,7 @@
     </div>
 
     <button class="btn ghost" id="sitzMeineZurueckBtn" style="width:100%; margin-top:14px;">Zurück</button>
+    <button class="btn ghost" id="sitzMeinKontoBtn" style="width:100%; margin-top:10px; display:none;">👤 Mein Konto (Passwort, Geräte)</button>
     <button class="btn ghost" id="sitzMeineAbmeldenBtn" style="width:100%; margin-top:10px; display:none;">Abmelden</button>
   </div>
 </div>
@@ -2316,7 +2319,7 @@
     <section id="tab-dienste" style="display:none;">
       <h1>Dienste <span class="hilfe-knopf" data-hilfe="dienste" title="Hilfe">?</span></h1>
       <p class="sub">Rotierendes System: die App berechnet automatisch, welche Gruppe an welchem Tag welchen Dienst hat.</p>
-      <div class="card" style="border-style:dashed;">
+      <div class="card" id="diManageCard" style="border-style:dashed;">
         <div class="dp-hint" style="margin-top:0;">Dienste verwalten:</div>
         <div class="add-row" style="grid-template-columns:1fr auto; margin-top:10px;">
           <input type="text" id="di_name" placeholder="Neuer Dienst (z.B. Küche)">
@@ -2324,7 +2327,7 @@
         </div>
         <div id="di_list" class="dp-week" style="margin-top:10px;"></div>
       </div>
-      <div class="card" style="border-style:dashed;">
+      <div class="card" id="diGruppenCard" style="border-style:dashed;">
         <div class="dp-hint" style="margin-top:0;">Welche Gruppen rotieren bei den Diensten mit?</div>
         <div id="di_groups" class="dp-week" style="margin-top:10px;"></div>
       </div>

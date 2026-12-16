@@ -2,17 +2,26 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zp';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zq';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '2.9.0';
+window.APP_VERSIONEN.anzeige = '3.0.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.0.0', kennung: '8zq', datum: '2026-12-16', punkte: [
+    ['neu', 'Ein Zugang pro Person: Leitung, Teamende und Mitglieder melden sich mit Anmeldename und eigenem Passwort an. Die erste Anmeldung erfolgt mit einem Einmalpasswort der Leitung.'],
+    ['neu', 'Wer mehrere Rollen hat, wechselt oben rechts zwischen Leitung, Team und Mitglieder, ohne sich neu anzumelden.'],
+    ['neu', 'Verwaltung \u2192 Personen: Zugang einrichten, Passwort zur\u00fccksetzen, sperren und l\u00f6schen (alle Admins). Anmeldenamen ohne Umlaute, z. B. lisa.mueller.'],
+    ['neu', '\u201eMein Konto\u201c auch f\u00fcr Teamende und Mitglieder: Passwort \u00e4ndern, andere Ger\u00e4te abmelden.'],
+    ['geaendert', 'Nach mehreren falschen Passw\u00f6rtern w\u00e4chst die Wartezeit (15 Min., 1 Std., 4 Std., 24 Std.); es gibt keine Dauersperre mehr.'],
+    ['behoben', 'Speichern durch Teamende kann Personal, Gruppen, Dienste und Krankmeldungen nicht mehr \u00fcberschreiben (auch nicht versehentlich bei abgeschalteten Reitern).'],
+    ['geaendert', 'Dienste legt nur noch die Leitung an; Teamende sehen sie.'],
+  ] },
   { version: '2.9.0', kennung: '8zp', datum: '2026-12-16', punkte: [
     ['geaendert', 'Das gemeinsame Admin-Passwort funktioniert auf der normalen Anmeldeseite nicht mehr. Es ist nur noch der Notweg \u00fcber die App-Adresse mit \u201e?notweg\u201c am Ende. Im Alltag melden sich Admins mit ihrem pers\u00f6nlichen Konto an.'],
     ['neu', 'Jede Anmeldung \u00fcber den Notweg schickt eine Mail an alle Admins (Zeit, Ger\u00e4t grob) und steht im Protokoll.'],
