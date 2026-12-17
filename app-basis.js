@@ -2,17 +2,21 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zw';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zx';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.3.0';
+window.APP_VERSIONEN.anzeige = '3.4.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.4.0', kennung: '8zx', datum: '2026-12-17', punkte: [
+    ['neu', 'Kalender: Filter nach Art (Aktionen, Sitzungen, Verleih, Fristen) zum Ein- und Ausblenden; die Auswahl merkt sich das Ger\u00e4t.'],
+    ['neu', 'Kalender: Eintr\u00e4ge in der Tagesansicht sind antippbar \u2013 Aktion \u00f6ffnet die Aktion, Sitzung und Frist \u00f6ffnen das Bearbeiten-Formular, \ud83d\udce6 springt zur Ausleihe im Verleih.'],
+  ] },
   { version: '3.3.0', kennung: '8zw', datum: '2026-12-17', punkte: [
     ['neu', 'Verleih: zentrale JW-Adresse. Jeder vollst\u00e4ndig unterschriebene Leihvertrag geht automatisch als Kopie dorthin (unsichtbar f\u00fcr die ausleihende Person). \u00c4ndern d\u00fcrfen nur Konten-Verwalter, mit Passwort-R\u00fcckfrage, Protokoll und Mail an alle Admins.'],
     ['neu', 'Kalender: Ausleihen erscheinen mit \ud83d\udce6 in Gr\u00fcn \u00fcber alle Tage (au\u00dfer stornierte), mit Artikeln und Namen. Nicht in der Kalenderdatei.'],

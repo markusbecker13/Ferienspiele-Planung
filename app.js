@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zw';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zx';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -9805,18 +9805,26 @@ function kalTageZwischen(von, bis){
 }
 const KAL_VERLEIH_FARBE = '#2E7D4F'; // 3.3.0: Grün für Ausleihen (Kontrast auf Weiß ca. 5:1)
 const KAL_VERLEIH_STATUS = { angefragt: 'angefragt', ausgeliehen: 'ausgeliehen', zurueckgegeben: 'zurückgegeben' };
+// 3.4.0: Filter nach Art. Gemerkt nur auf diesem Geraet (reine Bedienhilfe, keine Daten).
+const KAL_ARTEN = [['aktion','Aktionen'],['sitzung','Sitzungen'],['verleih','📦 Verleih'],['frist','Fristen']];
+let kalFilter = (function(){
+  const st = { aktion: true, sitzung: true, verleih: true, frist: true };
+  try{ const g = JSON.parse(localStorage.getItem('kalFilterV1') || 'null'); if(g && typeof g === 'object') KAL_ARTEN.forEach(function(k){ if(typeof g[k[0]] === 'boolean') st[k[0]] = g[k[0]]; }); }catch(e){}
+  return st;
+})();
+function kalSichtbar(e){ return kalFilter[e.art] !== false; }
 function kalMonatAufbauen(termine, fristen, ausleihen){
   const proTag = {};
   const ablegen = function(tag, e){ (proTag[tag] = proTag[tag] || []).push(e); };
   (termine || []).forEach(function(t){
     if(t.uidPrefix === 'sitzung'){
       const tag = kalLokalesDatum(t.startIso);
-      if(tag) ablegen(tag, { art: 'sitzung', titel: t.titel, uhr: new Date(t.startIso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + ' Uhr', ort: t.ort, info: t.beschreibung, sort: 10 + new Date(t.startIso).getTime() / 1e13 });
+      if(tag) ablegen(tag, { art: 'sitzung', id: t.id, titel: t.titel, uhr: new Date(t.startIso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + ' Uhr', ort: t.ort, info: t.beschreibung, sort: 10 + new Date(t.startIso).getTime() / 1e13 });
     } else {
       const von = String(t.startIso || '').slice(0, 10), bis = String(t.endIso || '').slice(0, 10);
       const tage = kalTageZwischen(von, bis);
       tage.forEach(function(tag, i){
-        ablegen(tag, { art: 'aktion', titel: t.titel, uhr: tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length + ' (' + fmtDateFull(von) + ' – ' + fmtDateFull(bis) + ')' : 'ganztägig', ort: null, info: t.beschreibung, sort: 0 });
+        ablegen(tag, { art: 'aktion', id: t.id, titel: t.titel, uhr: tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length + ' (' + fmtDateFull(von) + ' – ' + fmtDateFull(bis) + ')' : 'ganztägig', ort: null, info: t.beschreibung, sort: 0 });
       });
     }
   });
@@ -9825,12 +9833,12 @@ function kalMonatAufbauen(termine, fristen, ausleihen){
     const artikel = (v.positionen || []).map(function(p){ return (p.anzahl > 1 ? p.anzahl + '× ' : '') + (p.artikel_name_snapshot || 'Artikel'); }).join(', ') || 'Ausleihe';
     const tage = kalTageZwischen(von, bis);
     tage.forEach(function(tag, i){
-      ablegen(tag, { art: 'verleih', titel: artikel, uhr: (tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length : 'ganztägig') + ' · ' + (KAL_VERLEIH_STATUS[v.status] || v.status || ''), ort: v.entleiher_name ? 'an ' + v.entleiher_name : null, info: null, sort: 50 });
+      ablegen(tag, { art: 'verleih', id: v.id, titel: artikel, uhr: (tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length : 'ganztägig') + ' · ' + (KAL_VERLEIH_STATUS[v.status] || v.status || ''), ort: v.entleiher_name ? 'an ' + v.entleiher_name : null, info: null, sort: 50 });
     });
   });
   (fristen || []).forEach(function(f){
     const tag = String(f.faellig_am).slice(0, 10);
-    ablegen(tag, { art: 'frist', titel: f.titel, uhr: 'fällig' + (f.wiederholung && f.wiederholung !== 'keine' ? ', wiederkehrend' : ''), ort: null, info: f.notiz, sort: 100 });
+    ablegen(tag, { art: 'frist', id: f.id, titel: f.titel, uhr: 'fällig' + (f.wiederholung && f.wiederholung !== 'keine' ? ', wiederkehrend' : ''), ort: null, info: f.notiz, sort: 100 });
   });
   const heute = todayIso();
   if(!kalAnsicht.jahr){
@@ -9862,6 +9870,20 @@ function kalMonatRendern(){
   kopf.appendChild(mitte);
   kopf.appendChild(knopf('›', 'Nächster Monat', function(){ wechsel(1); }));
   wurzel.appendChild(kopf);
+  const filt = document.createElement('div'); filt.id = 'vwKalenderFilter'; filt.className = 'kal-filter';
+  filt.setAttribute('role', 'group'); filt.setAttribute('aria-label', 'Im Kalender anzeigen');
+  filt.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px 14px; margin:6px 0 8px 0; font-size:0.85rem;';
+  KAL_ARTEN.forEach(function(k){
+    const l = document.createElement('label'); l.style.cssText = 'display:flex; align-items:center; gap:4px; cursor:pointer; min-height:32px;';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = kalFilter[k[0]] !== false; cb.setAttribute('data-kal-filter', k[0]);
+    cb.addEventListener('change', function(){
+      kalFilter[k[0]] = cb.checked;
+      try{ localStorage.setItem('kalFilterV1', JSON.stringify(kalFilter)); }catch(e){}
+      kalMonatRendern();
+    });
+    l.appendChild(cb); l.appendChild(document.createTextNode(k[1])); filt.appendChild(l);
+  });
+  wurzel.appendChild(filt);
   const grid = document.createElement('div'); grid.className = 'kal-grid';
   ['Mo','Di','Mi','Do','Fr','Sa','So'].forEach(function(w){ const z = document.createElement('div'); z.className = 'kal-wt'; z.textContent = w; grid.appendChild(z); });
   const erster = new Date(jahr, monat, 1);
@@ -9874,7 +9896,7 @@ function kalMonatRendern(){
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'kal-tag' + (d.getMonth() !== monat ? ' anderer' : '') + (iso === heute ? ' heute' : '') + (iso === gewaehlt ? ' gewaehlt' : '');
     b.setAttribute('data-tag', iso);
-    const eintraege = proTag[iso] || [];
+    const eintraege = (proTag[iso] || []).filter(kalSichtbar);
     b.setAttribute('aria-label', fmtDateFull(iso) + (eintraege.length ? ', ' + eintraege.length + ' Termin' + (eintraege.length > 1 ? 'e' : '') : ''));
     const zahl = document.createElement('span'); zahl.textContent = String(d.getDate()); b.appendChild(zahl);
     const punkte = document.createElement('span'); punkte.className = 'kal-punkte';
@@ -9906,21 +9928,71 @@ function kalTagRendern(){
   const d = new Date(iso + 'T12:00:00');
   const h = document.createElement('strong'); h.id = 'vwKalenderTagTitel';
   h.textContent = KAL_WOCHENTAGE[(d.getDay() + 6) % 7] + ', ' + fmtDateFull(iso); box.appendChild(h);
-  const liste = (kalAnsicht.proTag[iso] || []).slice().sort(function(a, b){ return a.sort - b.sort; });
+  const liste = (kalAnsicht.proTag[iso] || []).filter(kalSichtbar).sort(function(a, b){ return a.sort - b.sort; });
   if(!liste.length){
-    const leer = document.createElement('div'); leer.className = 'dash-empty'; leer.style.cssText = 'border:none; padding:6px 0;'; leer.textContent = 'An diesem Tag ist nichts eingetragen.'; box.appendChild(leer);
+    const leer = document.createElement('div'); leer.className = 'dash-empty'; leer.style.cssText = 'border:none; padding:6px 0;';
+    const ausgeblendet = (kalAnsicht.proTag[iso] || []).length;
+    leer.textContent = ausgeblendet ? 'An diesem Tag ist nur etwas eingetragen, das gerade ausgeblendet ist (Filter oben).' : 'An diesem Tag ist nichts eingetragen.';
+    box.appendChild(leer);
     return;
   }
   const ART = { aktion: '📌 Aktion', sitzung: '🗓️ Sitzung', verleih: '📦 Verleih', frist: '⏰ Frist' };
+  const ZIEL = { aktion: 'Aktion öffnen ›', sitzung: 'Sitzung bearbeiten ›', verleih: 'Zur Ausleihe ›', frist: 'Frist bearbeiten ›' };
   liste.forEach(function(e){
-    const k = document.createElement('div'); k.className = 'kal-eintrag ' + e.art;
+    // 3.4.0: jeder Eintrag ist ein Knopf und führt zum passenden Bereich
+    const k = document.createElement('button'); k.type = 'button'; k.className = 'kal-eintrag ' + e.art;
+    k.style.cssText = 'display:block; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer;';
     if(e.art === 'verleih') k.style.borderLeftColor = KAL_VERLEIH_FARBE;
+    k.setAttribute('data-kal-ziel', e.art); if(e.id) k.setAttribute('data-kal-id', e.id);
+    k.addEventListener('click', function(){ kalZielOeffnen(e); });
     const t = document.createElement('strong'); t.textContent = e.titel; k.appendChild(t);
     const z = document.createElement('div'); z.className = 'kal-zeile';
     z.textContent = ART[e.art] + ' · ' + e.uhr + (e.ort ? ' · ' + e.ort : ''); k.appendChild(z);
     if(e.info){ const i = document.createElement('div'); i.className = 'kal-zeile'; i.textContent = String(e.info).slice(0, 200); k.appendChild(i); }
+    if(e.id){ const g = document.createElement('div'); g.className = 'kal-zeile'; g.style.cssText = 'font-weight:600; color:var(--ink);'; g.textContent = ZIEL[e.art] || 'Öffnen ›'; k.appendChild(g); }
     box.appendChild(k);
   });
+}
+// 3.4.0: vom Kalender in den passenden Bereich springen
+function kalVwAnsicht(viewId){
+  zeigeVwMenu();
+  document.getElementById('vwMenu').style.display = 'none';
+  document.getElementById(viewId).style.display = 'block';
+}
+function kalHervorheben(el){
+  if(!el) return false;
+  const d = el.closest('details'); if(d) d.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.style.outline = '3px solid ' + KAL_VERLEIH_FARBE; el.style.outlineOffset = '2px';
+  setTimeout(function(){ el.style.outline = ''; el.style.outlineOffset = ''; }, 4000);
+  return true;
+}
+async function kalZielOeffnen(e){
+  if(!e || !e.id) return;
+  try{
+    if(e.art === 'aktion'){
+      const a = (vwAktionenCache || []).find(function(x){ return x.id === e.id; });
+      if(!a){ alert('Diese Aktion wurde nicht gefunden (vielleicht gelöscht).'); return; }
+      await betreteAktion(a.id, a);
+    } else if(e.art === 'sitzung'){
+      kalVwAnsicht('vwSitzungenView');
+      await renderVwSitzungen();
+      const b = document.querySelector('.sitzBearbeitenBtn[data-id="' + CSS.escape(e.id) + '"]');
+      if(b){ const d = b.closest('details'); if(d) d.open = true; b.click(); }
+      else alert('Diese Sitzung wurde nicht gefunden.');
+    } else if(e.art === 'frist'){
+      kalVwAnsicht('vwFristenView');
+      await renderVwFristen();
+      frFormOeffnen(e.id);
+    } else if(e.art === 'verleih'){
+      kalVwAnsicht('vwVerleihView');
+      await renderVwVerleih();
+      const cb = document.querySelector('.vlAuswahlCheckbox[data-id="' + CSS.escape(e.id) + '"]');
+      const zeile = cb ? (cb.closest('.card') || cb.parentElement) : null;
+      if(!kalHervorheben(zeile)) alert('Diese Ausleihe wurde nicht gefunden.');
+      else zeile.setAttribute('data-kal-hervorgehoben', '1');
+    }
+  }catch(err){ alert('Konnte nicht geöffnet werden: ' + err.message); }
 }
 // TYP_LABEL_ODER_NAME entfernt — a.typ ist seit der freien
 // Aktions-Typen-Verwaltung bereits der Anzeigetext selbst.
@@ -22144,7 +22216,7 @@ const ANLEITUNG_DATEN = {
     <p>Nur Admin sichtbar: Zugriff auf den aktionsübergreifenden Bereich „Allgemein" wird gezielt pro Person aus der Kartei gewährt — es gibt keine automatische Freischaltung.</p>` },
 
   verwaltung_kalender: { titel: 'Verwaltung → Kalender', modul: null, adminOnly: true, html: `
-    <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau), <strong>Ausleihen</strong> (📦 grün, seit 3.3.0, über alle Tage von–bis, ohne stornierte; mit Artikeln, Namen und Status) und offenen <strong>Fristen</strong> (gelb). Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
+    <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau), <strong>Ausleihen</strong> (📦 grün, seit 3.3.0, über alle Tage von–bis, ohne stornierte; mit Artikeln, Namen und Status) und offenen <strong>Fristen</strong> (gelb). <strong>Seit 3.4.0:</strong> Mit den Häkchen über dem Raster blendest du Aktionen, Sitzungen, Verleih oder Fristen aus (das Gerät merkt sich die Auswahl). Ein Tipp auf einen Eintrag in der Tagesansicht öffnet die Aktion, das Bearbeiten-Formular der Sitzung oder Frist bzw. springt zur Ausleihe im Verleih. Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
     <p>Unter „Als Kalenderdatei exportieren“ findest du die Liste aller Termine zum Anhaken; „Auswahl als Kalenderdatei (.ics) exportieren“ lädt die angehakten Aktionen und Sitzungen für deinen eigenen Kalender herunter (Fristen und Ausleihen sind nicht Teil der Datei).</p>` },
 
   entwicklung_app: { titel: 'Startmenü → Entwicklung APP', modul: null, adminOnly: true, html: `
