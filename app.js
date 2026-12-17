@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zt';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zu';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -2782,11 +2782,11 @@ document.getElementById('allgEmailSpeichernBtn').addEventListener('click', async
   let email = document.getElementById('allgEmailEingabe').value.trim();
   const emailBenachrichtigungen = document.getElementById('allgEmailBenachrichtigenCb').checked;
   statusEl.textContent = '';
-  // Benachrichtigungen werden abgeschaltet: Adresse für die PIN-Wiederherstellung behalten oder löschen?
+  // Benachrichtigungen werden abgeschaltet: Adresse (nur noch für Sicherheitshinweise zum Zugang) behalten oder löschen?
   // "Behalten" ist der sichere Standard (auch beim Schließen des Dialogs).
   let adresseGeloescht = false;
   if(allgEmailBenachrichtigenVorher && !emailBenachrichtigungen && email){
-    const loeschen = await bestaetigen('Die Benachrichtigungen werden ausgeschaltet. Soll die Adresse für die PIN-Wiederherstellung gespeichert bleiben?', {ok:'Adresse löschen', abbrechen:'Adresse behalten', gefahr:true});
+    const loeschen = await bestaetigen('Die Benachrichtigungen werden ausgeschaltet. Soll die Adresse gespeichert bleiben? Wir nutzen sie dann nur noch für Sicherheitshinweise zu deinem Zugang (z. B. nach mehreren falschen Passwörtern).', {ok:'Adresse löschen', abbrechen:'Adresse behalten', gefahr:true});
     if(loeschen){ email = ''; adresseGeloescht = true; }
   }
   try{
@@ -22030,8 +22030,8 @@ const ANLEITUNG_DATEN = {
 
   team_benachrichtigung: { titel: 'Benachrichtigungen (E-Mail & Handy)', modul: null, adminOnly: false, html: `
     <p>Zu finden auf deiner Startseite unter der Kachel <strong>🔔 Benachrichtigungen</strong> (seit Version 2.8.0 für alle Teamenden, nicht mehr nur im Bereich „Allgemein“).</p>
-    <p>Du kannst hier freiwillig eine E-Mail-Adresse hinterlegen. Sie wird für „PIN vergessen?" gebraucht: Dann schicken wir einen Link zum Festlegen einer neuen PIN an diese Adresse (siehe „Anmelden &amp; PIN vergessen"). Ohne Adresse kann die Leitung die PIN nur selbst zurücksetzen — am besten also schon jetzt eintragen.</p>
-    <p>Mit dem Häkchen „Zusätzlich Benachrichtigungen senden" bekommst du außerdem Neuigkeiten (z.B. neue Aktionen). Schaltest du das Häkchen ab, fragt die App, ob die Adresse für die PIN-Wiederherstellung gespeichert bleiben soll. „Adresse löschen" entfernt die Adresse vollständig aus der Kartei, jederzeit und ohne dass die Leitung eingreifen muss.</p>
+    <p>Du kannst hier freiwillig eine E-Mail-Adresse hinterlegen. Mit dem Häkchen „Zusätzlich Benachrichtigungen senden" bekommst du Neuigkeiten (z.B. neue Aktionen) und Erinnerungen, wenn auf dem Gerät keine Handy-Benachrichtigungen eingeschaltet sind. Unabhängig vom Häkchen schreiben wir dir an diese Adresse, wenn jemand mehrfach ein falsches Passwort für deinen Zugang eingibt.</p>
+    <p>Ein vergessenes Passwort setzt die Leitung zurück (neues Einmalpasswort), nicht per E-Mail. Schaltest du das Häkchen ab, fragt die App, ob die Adresse für Sicherheitshinweise gespeichert bleiben soll. „Adresse löschen" entfernt die Adresse vollständig aus der Kartei, jederzeit und ohne dass die Leitung eingreifen muss.</p>
     <p>Darunter schaltest du die <strong>Handy-Benachrichtigungen</strong> (Push) für dieses Gerät ein oder aus, zum Beispiel für Erinnerungen an Fristen.</p>` },
 
   allgemein_zugriff: { titel: 'Allgemein → Zugriff verwalten', modul: null, adminOnly: true, html: `
