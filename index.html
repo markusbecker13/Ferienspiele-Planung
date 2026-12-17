@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-17-8zv">
+<meta name="app-version" content="2026-12-17-8zw">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -1275,6 +1275,17 @@
     <div id="vwVerleihView" style="display:none;">
       <h2>📦 Verleih</h2>
       <p style="color:#7a7266;">Materialien/Geräte, die regelmäßig verliehen werden. Anfragen laufen persönlich/telefonisch — hier wird nur der Überblick gepflegt, nicht über die App angefragt.</p>
+
+      <!-- 3.3.0: zentrale JW-Adresse für Vertragskopien (ändern nur Konten-Verwalter) -->
+      <div class="card" id="vlJwKarte" style="margin-bottom:10px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div style="flex:1; min-width:200px;">
+            <strong>✉️ Zentrale JW-Adresse für Leihverträge</strong>
+            <div id="vlJwText" class="dp-hint" style="margin:2px 0 0 0;">Lädt…</div>
+          </div>
+          <button class="btn ghost" type="button" id="vlJwAendernBtn" style="display:none;">Ändern</button>
+        </div>
+      </div>
 
       <div style="display:flex; gap:6px; margin-bottom:10px;">
         <button class="btn ghost" type="button" id="vlNeueAusleiheBtn" style="flex:1;">+ Neue Ausleihe</button>

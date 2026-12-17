@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zv';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zw';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -7714,10 +7714,52 @@ async function renderVwVerleih(){
   if(!isAdmin()) return;
   document.getElementById('vlFormularContainer').style.display = 'none';
   document.getElementById('vlArtikelContainer').style.display = 'none';
+  vlJwKarteLaden();
   await ladeVlArtikel();
   await ladeVwAktionenCacheFallsNoetig();
   vlBefuelleAktionAuswahl();
   await ladeVlAusleihen();
+}
+
+// ---------- 3.3.0: zentrale JW-Adresse für Vertragskopien ----------
+// Lesen dürfen alle Admins, ändern nur Konten-Verwalter (Server prüft das und fragt das Passwort
+// noch einmal ab, siehe epCallRoh/stepup_noetig). Die Adresse selbst schickt der Browser beim
+// Versand nie mit: der Server liest sie aus der Datenbank.
+let vlJwAdresse = null;
+function vlDarfJwAendern(){ return !!(adminKontoModus && adminKontoInfo && adminKontoInfo.kontenVerwalter); }
+function vlJwKarteZeigen(){
+  const t = document.getElementById('vlJwText'), b = document.getElementById('vlJwAendernBtn');
+  if(!t || !b) return;
+  t.textContent = vlJwAdresse
+    ? 'Kopie jedes unterschriebenen Vertrags geht an: ' + vlJwAdresse
+    : 'Keine Adresse hinterlegt – es geht keine Kopie an das Jugendwerk.';
+  b.style.display = vlDarfJwAendern() ? '' : 'none';
+}
+async function vlJwKarteLaden(){
+  try{
+    const j = await epCallOhneAktion({action:'admin_globale_einstellungen_get', pass: currentAuthPass});
+    vlJwAdresse = (j.einstellungen && j.einstellungen.verleih_jw_email) || null;
+  }catch(e){ vlJwAdresse = null; }
+  vlJwKarteZeigen();
+}
+document.getElementById('vlJwAendernBtn').addEventListener('click', async ()=>{
+  if(!vlDarfJwAendern()) return;
+  const neu = await eingabe('Zentrale JW-Adresse für Leihverträge (leer lassen = keine Kopie). Alle Admins bekommen eine Mail über die Änderung.', vlJwAdresse || '');
+  if(neu === null) return;
+  const adr = neu.trim();
+  if(adr && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adr)){ alert('Das ist keine gültige E-Mail-Adresse.'); return; }
+  try{
+    const r = await epCallOhneAktion({action:'admin_verleih_jw_email_setzen', pass: currentAuthPass, adresse: adr});
+    vlJwAdresse = r.adresse || null;
+    vlJwKarteZeigen();
+    alert(r.unveraendert ? 'Die Adresse ist unverändert.' : 'Gespeichert. Alle Admins wurden per Mail informiert.');
+  }catch(e){ alert('Speichern fehlgeschlagen: ' + e.message); }
+});
+function vlJwHinweis(r){
+  if(!r || !r.jw) return '';
+  if(r.jw === 'gesendet') return 'Kopie an die JW-Adresse gesendet.';
+  if(r.jw === 'keine_adresse') return 'Keine JW-Adresse hinterlegt – keine Kopie an das Jugendwerk.';
+  return '';
 }
 
 function vlBefuelleAktionAuswahl(){
@@ -8006,8 +8048,11 @@ async function ladeVlAusleihen(){
     const versandHinweis = a.vertrag_email_versendet_am
       ? ` <span style="color:#a39a8a;">(zuletzt gesendet am ${escapeHtml(fmtDateFull(String(a.vertrag_email_versendet_am).slice(0,10)))} an ${escapeHtml(a.vertrag_email_adresse||'')})</span>`
       : '';
+    const jwHinweis = a.vertrag_jw_versendet_am
+      ? ` <span class="vlJwVermerk" style="color:#a39a8a;">· Kopie an JW am ${escapeHtml(fmtDateFull(String(a.vertrag_jw_versendet_am).slice(0,10)))}</span>`
+      : '';
     const unterschriftAnzeige = a.unterschrift_entleiher_data
-      ? `<div style="font-size:0.8rem; color:#7a7266; margin-top:2px;">✍️ Digital unterschrieben am ${escapeHtml(fmtDateFull(String(a.unterschrift_entleiher_am||'').slice(0,10)))} · <a href="#" class="vlVertragEmailLink" data-id="${escapeHtml(a.id)}">📧 per E-Mail senden</a>${versandHinweis}</div>`
+      ? `<div style="font-size:0.8rem; color:#7a7266; margin-top:2px;">✍️ Digital unterschrieben am ${escapeHtml(fmtDateFull(String(a.unterschrift_entleiher_am||'').slice(0,10)))} · <a href="#" class="vlVertragEmailLink" data-id="${escapeHtml(a.id)}">📧 per E-Mail senden</a>${versandHinweis}${jwHinweis}</div>`
       : '';
     // Zustand/Notiz-Panel: standardmäßig ausgeblendet, öffnet sich per
     // vlOeffneZustandPanel() (Umschalten auf "Zurückgegeben" oder Klick
@@ -8141,7 +8186,7 @@ async function ladeVlAusleihen(){
         const dateiSicherName = (a.entleiher_name || 'Entleiher').replace(/[^\p{L}\p{N}]+/gu, '_');
         await epCallOhneAktion({
           action:'admin_verleih_ausleihe_vertrag_per_email', pass: currentAuthPass,
-          ids:[a.id], empfaengerEmail: email.trim(), entleiherName: a.entleiher_name,
+          ids:[a.id], empfaengerEmail: email.trim(), entleiherName: a.entleiher_name, anJw: true,
           pdfBase64, dateiname:`Leihvertrag_${dateiSicherName}_${stamp()}.pdf`,
         });
         await ladeVlAusleihen();
@@ -9345,17 +9390,19 @@ async function vlZeigeUnterschriftDialog(ausgewaehlt){
       const dateiSicherName = (erste.entleiher_name || 'Entleiher').replace(/[^\p{L}\p{N}]+/gu, '_');
       const dateiname = `Leihvertrag_${dateiSicherName}_${stamp()}.pdf`;
       doc.save(dateiname);
-      if(emailSenden){
-        try{
-          const pdfBase64 = doc.output('datauristring').split(',')[1];
-          await epCallOhneAktion({
-            action:'admin_verleih_ausleihe_vertrag_per_email', pass: currentAuthPass,
-            ids: ausgewaehlt.map(a=>a.id), empfaengerEmail: emailAdresse, entleiherName: erste.entleiher_name,
-            pdfBase64, dateiname,
-          });
-        }catch(e){
-          alert('Der Vertrag wurde gespeichert und heruntergeladen, aber der E-Mail-Versand ist fehlgeschlagen: '+e.message);
-        }
+      // 3.3.0: Der Vertrag ist vollständig unterschrieben -> Kopie an die zentrale JW-Adresse
+      // (immer, unabhängig vom Häkchen). Die Adresse liest der Server selbst aus der Datenbank.
+      try{
+        const pdfBase64 = doc.output('datauristring').split(',')[1];
+        const r = await epCallOhneAktion({
+          action:'admin_verleih_ausleihe_vertrag_per_email', pass: currentAuthPass,
+          ids: ausgewaehlt.map(a=>a.id), empfaengerEmail: emailSenden ? emailAdresse : '', entleiherName: erste.entleiher_name,
+          anJw: true, pdfBase64, dateiname,
+        });
+        const hinweis = vlJwHinweis(r);
+        if(hinweis) alert((emailSenden && r.person ? 'Vertrag an ' + emailAdresse + ' gesendet. ' : '') + hinweis);
+      }catch(e){
+        alert('Der Vertrag wurde gespeichert und heruntergeladen, aber der E-Mail-Versand ist fehlgeschlagen: '+e.message);
       }
       await ladeVlAusleihen();
     }catch(e){
@@ -9715,7 +9762,13 @@ async function renderVwKalender(){
       const jf = await epCallOhneAktion({action:'admin_fristen_liste', pass: currentAuthPass});
       fristenFuerKalender = (jf.fristen || []).filter(f=>!f.erledigt_am && f.faellig_am);
     }catch(e){}
-    kalMonatAufbauen(alleTermine, fristenFuerKalender);
+    // 3.3.0: Ausleihen (außer storniert), optional wie Fristen. Nicht in der Kalenderdatei.
+    let ausleihenFuerKalender = [];
+    try{
+      const jv = await epCallOhneAktion({action:'admin_verleih_ausleihen_liste', pass: currentAuthPass});
+      ausleihenFuerKalender = (jv.ausleihen || []).filter(v=>v.status !== 'storniert' && v.von_datum);
+    }catch(e){}
+    kalMonatAufbauen(alleTermine, fristenFuerKalender, ausleihenFuerKalender);
   }catch(e){
     kalEl.innerHTML = '<div class="dp-hint">⚠️ Fehler beim Laden: '+escapeHtml(e.message)+'</div>';
   }
@@ -9750,7 +9803,9 @@ function kalTageZwischen(von, bis){
   }
   return aus;
 }
-function kalMonatAufbauen(termine, fristen){
+const KAL_VERLEIH_FARBE = '#2E7D4F'; // 3.3.0: Grün für Ausleihen (Kontrast auf Weiß ca. 5:1)
+const KAL_VERLEIH_STATUS = { angefragt: 'angefragt', ausgeliehen: 'ausgeliehen', zurueckgegeben: 'zurückgegeben' };
+function kalMonatAufbauen(termine, fristen, ausleihen){
   const proTag = {};
   const ablegen = function(tag, e){ (proTag[tag] = proTag[tag] || []).push(e); };
   (termine || []).forEach(function(t){
@@ -9764,6 +9819,14 @@ function kalMonatAufbauen(termine, fristen){
         ablegen(tag, { art: 'aktion', titel: t.titel, uhr: tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length + ' (' + fmtDateFull(von) + ' – ' + fmtDateFull(bis) + ')' : 'ganztägig', ort: null, info: t.beschreibung, sort: 0 });
       });
     }
+  });
+  (ausleihen || []).forEach(function(v){
+    const von = String(v.von_datum || '').slice(0, 10), bis = String(v.bis_datum || '').slice(0, 10);
+    const artikel = (v.positionen || []).map(function(p){ return (p.anzahl > 1 ? p.anzahl + '× ' : '') + (p.artikel_name_snapshot || 'Artikel'); }).join(', ') || 'Ausleihe';
+    const tage = kalTageZwischen(von, bis);
+    tage.forEach(function(tag, i){
+      ablegen(tag, { art: 'verleih', titel: artikel, uhr: (tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length : 'ganztägig') + ' · ' + (KAL_VERLEIH_STATUS[v.status] || v.status || ''), ort: v.entleiher_name ? 'an ' + v.entleiher_name : null, info: null, sort: 50 });
+    });
   });
   (fristen || []).forEach(function(f){
     const tag = String(f.faellig_am).slice(0, 10);
@@ -9815,8 +9878,8 @@ function kalMonatRendern(){
     b.setAttribute('aria-label', fmtDateFull(iso) + (eintraege.length ? ', ' + eintraege.length + ' Termin' + (eintraege.length > 1 ? 'e' : '') : ''));
     const zahl = document.createElement('span'); zahl.textContent = String(d.getDate()); b.appendChild(zahl);
     const punkte = document.createElement('span'); punkte.className = 'kal-punkte';
-    ['aktion', 'sitzung', 'frist'].forEach(function(art){
-      if(eintraege.some(function(e){ return e.art === art; })){ const p = document.createElement('span'); p.className = 'kal-punkt ' + art; punkte.appendChild(p); }
+    ['aktion', 'sitzung', 'verleih', 'frist'].forEach(function(art){
+      if(eintraege.some(function(e){ return e.art === art; })){ const p = document.createElement('span'); p.className = 'kal-punkt ' + art; if(art === 'verleih') p.style.background = KAL_VERLEIH_FARBE; punkte.appendChild(p); }
     });
     b.appendChild(punkte);
     b.addEventListener('click', function(){
@@ -9828,8 +9891,8 @@ function kalMonatRendern(){
   }
   wurzel.appendChild(grid);
   const leg = document.createElement('div'); leg.className = 'kal-legende';
-  [['aktion','Aktion'],['sitzung','Sitzung'],['frist','Frist']].forEach(function(l){
-    const s = document.createElement('span'); const p = document.createElement('span'); p.className = 'kal-punkt ' + l[0]; s.appendChild(p); s.appendChild(document.createTextNode(l[1])); leg.appendChild(s);
+  [['aktion','Aktion'],['sitzung','Sitzung'],['verleih','📦 Verleih'],['frist','Frist']].forEach(function(l){
+    const s = document.createElement('span'); const p = document.createElement('span'); p.className = 'kal-punkt ' + l[0]; if(l[0] === 'verleih') p.style.background = KAL_VERLEIH_FARBE; s.appendChild(p); s.appendChild(document.createTextNode(l[1])); leg.appendChild(s);
   });
   wurzel.appendChild(leg);
   kalTagRendern();
@@ -9848,9 +9911,10 @@ function kalTagRendern(){
     const leer = document.createElement('div'); leer.className = 'dash-empty'; leer.style.cssText = 'border:none; padding:6px 0;'; leer.textContent = 'An diesem Tag ist nichts eingetragen.'; box.appendChild(leer);
     return;
   }
-  const ART = { aktion: '📌 Aktion', sitzung: '🗓️ Sitzung', frist: '⏰ Frist' };
+  const ART = { aktion: '📌 Aktion', sitzung: '🗓️ Sitzung', verleih: '📦 Verleih', frist: '⏰ Frist' };
   liste.forEach(function(e){
     const k = document.createElement('div'); k.className = 'kal-eintrag ' + e.art;
+    if(e.art === 'verleih') k.style.borderLeftColor = KAL_VERLEIH_FARBE;
     const t = document.createElement('strong'); t.textContent = e.titel; k.appendChild(t);
     const z = document.createElement('div'); z.className = 'kal-zeile';
     z.textContent = ART[e.art] + ' · ' + e.uhr + (e.ort ? ' · ' + e.ort : ''); k.appendChild(z);
@@ -22080,8 +22144,8 @@ const ANLEITUNG_DATEN = {
     <p>Nur Admin sichtbar: Zugriff auf den aktionsübergreifenden Bereich „Allgemein" wird gezielt pro Person aus der Kartei gewährt — es gibt keine automatische Freischaltung.</p>` },
 
   verwaltung_kalender: { titel: 'Verwaltung → Kalender', modul: null, adminOnly: true, html: `
-    <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau) und offenen <strong>Fristen</strong> (gelb). Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
-    <p>Unter „Als Kalenderdatei exportieren“ findest du die Liste aller Termine zum Anhaken; „Auswahl als Kalenderdatei (.ics) exportieren“ lädt die angehakten Aktionen und Sitzungen für deinen eigenen Kalender herunter (Fristen sind nicht Teil der Datei).</p>` },
+    <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau), <strong>Ausleihen</strong> (📦 grün, seit 3.3.0, über alle Tage von–bis, ohne stornierte; mit Artikeln, Namen und Status) und offenen <strong>Fristen</strong> (gelb). Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
+    <p>Unter „Als Kalenderdatei exportieren“ findest du die Liste aller Termine zum Anhaken; „Auswahl als Kalenderdatei (.ics) exportieren“ lädt die angehakten Aktionen und Sitzungen für deinen eigenen Kalender herunter (Fristen und Ausleihen sind nicht Teil der Datei).</p>` },
 
   entwicklung_app: { titel: 'Startmenü → Entwicklung APP', modul: null, adminOnly: true, html: `
     <p>Sammelstelle für alles, was an der App verbessert, ergänzt oder repariert werden soll. <strong>Alle Admins</strong> sehen alle Einträge und dürfen jeden bearbeiten, abhaken und löschen. Teamende und Mitglieder sehen die Kachel nicht.</p>
@@ -22121,7 +22185,8 @@ const ANLEITUNG_DATEN = {
     <p>Verwaltung von Material/Geräten, die regelmäßig verliehen werden (z.B. Zelte, Kocher). Anfragen laufen bewusst weiterhin persönlich/telefonisch — die App verwaltet nur, sie nimmt keine Anfragen entgegen.</p>
     <p><strong>Artikel-Preise:</strong> pro Artikel lassen sich zwei optionale Preise pro Stück hinterlegen — normaler Satz und reduzierter Satz (z.B. für befreundete Vereine). Im Ausleihe-Formular berechnet „🧮 Gebühr aus Artikel-Preisen berechnen" daraus automatisch die Gesamt-Leihgebühr (Summe aus Preis × Anzahl über alle Positionen, je nach Häkchen „Befreundeter Verein"), bleibt danach aber ganz normal manuell überschreibbar. Artikel ohne hinterlegten Preis werden bei der Berechnung übersprungen und aufgelistet, statt die Berechnung zu verweigern.</p>
     <p><strong>Ausleihen:</strong> mehrere Artikel gleichzeitig möglich, Zeitraum, Status (angefragt → ausgeliehen → zurückgegeben/storniert), Kaution und optionale, nicht rückerstattbare Leihgebühr, interne Notiz (getrennt von der Rückgabe-Notiz). Beim Umschalten auf „Zurückgegeben" öffnet sich automatisch ein Panel für den Zustand (Neuwertig/Gut/Gebraucht/Beschädigt/Defekt).</p>
-    <p><strong>Leihvertrag:</strong> als PDF exportierbar, mehrere Ausleihen desselben Entleihers lassen sich zusammenfassen. „✍️ Digital unterschreiben" öffnet ein Signatur-Pad für Entleiher/Verleiher (Pflicht) und optional Erziehungsberechtigte; die Unterschriften werden in die PDF eingebettet und bei erneutem Export automatisch wiederverwendet. Der unterschriebene Vertrag lässt sich zusätzlich direkt per E-Mail versenden.</p>` },
+    <p><strong>Leihvertrag:</strong> als PDF exportierbar, mehrere Ausleihen desselben Entleihers lassen sich zusammenfassen. „✍️ Digital unterschreiben" öffnet ein Signatur-Pad für Entleiher/Verleiher (Pflicht) und optional Erziehungsberechtigte; die Unterschriften werden in die PDF eingebettet und bei erneutem Export automatisch wiederverwendet. Der unterschriebene Vertrag lässt sich zusätzlich direkt per E-Mail versenden.</p>
+    <p><strong>Zentrale JW-Adresse (seit 3.3.0):</strong> Oben im Verleih steht die Adresse, an die jeder vollständig unterschriebene Leihvertrag automatisch als Kopie geht, auch ohne Häkchen für die ausleihende Person. Die ausleihende Person sieht diese Adresse nicht (Blindkopie). Ist keine Adresse hinterlegt, geht keine Kopie raus. Ändern dürfen nur Konten-Verwalter; die App fragt dabei das Passwort noch einmal ab, schreibt die Änderung ins Protokoll und informiert alle Admins per Mail. Bei „📧 per E-Mail senden“ geht die Kopie nur mit, wenn sie für diesen Vertrag noch nicht verschickt wurde; nach einer neuen Unterschrift geht sie erneut.</p>` },
 
   sitzungen: { titel: 'Verwaltung → Sitzungen', modul: null, adminOnly: true, html: `
     <p>Sitzungen/Treffen planen und zwei Personengruppen dazu einladen: <strong>Teamende</strong> (bestehende Kartei) und <strong>Mitglieder</strong> — eine eigene Personengruppe (z.B. Vereinsmitglieder ohne Team-Rolle) mit eigenem Passwort + PIN.</p>

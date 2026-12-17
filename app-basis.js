@@ -2,17 +2,21 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zv';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zw';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.2.0';
+window.APP_VERSIONEN.anzeige = '3.3.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.3.0', kennung: '8zw', datum: '2026-12-17', punkte: [
+    ['neu', 'Verleih: zentrale JW-Adresse. Jeder vollst\u00e4ndig unterschriebene Leihvertrag geht automatisch als Kopie dorthin (unsichtbar f\u00fcr die ausleihende Person). \u00c4ndern d\u00fcrfen nur Konten-Verwalter, mit Passwort-R\u00fcckfrage, Protokoll und Mail an alle Admins.'],
+    ['neu', 'Kalender: Ausleihen erscheinen mit \ud83d\udce6 in Gr\u00fcn \u00fcber alle Tage (au\u00dfer stornierte), mit Artikeln und Namen. Nicht in der Kalenderdatei.'],
+  ] },
   { version: '3.2.0', kennung: '8zv', datum: '2026-12-17', punkte: [
     ['neu', 'Verwaltung \u2192 Meldungen: \u201eSelbst etwas melden\u201c. Admins nutzen dieselbe Maske wie die Teamenden (anonym oder mit Namen, mit \u201eMeine Meldungen\u201c).'],
     ['neu', 'Meldungen haben eine Priorit\u00e4t (hoch, mittel, niedrig, nicht eingestuft), die nur die Leitung setzt und sieht: Kennzeichen, Sortierung, Filter und Hinweis im Banner.'],
