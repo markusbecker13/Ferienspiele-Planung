@@ -2,17 +2,20 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zx';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zy';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.4.0';
+window.APP_VERSIONEN.anzeige = '3.5.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.5.0', kennung: '8zy', datum: '2026-12-17', punkte: [
+    ['neu', 'Entwicklung APP: Beim \u201e\u2713 Erledigt\u201c kann eine kurze R\u00fcckmeldung geschrieben werden. Die Person, die das Thema eingetragen hat, sieht \u201eNeue R\u00fcckmeldung\u201c an der Kachel und bekommt einen Hinweis aufs Handy.'],
+  ] },
   { version: '3.4.0', kennung: '8zx', datum: '2026-12-17', punkte: [
     ['neu', 'Kalender: Filter nach Art (Aktionen, Sitzungen, Verleih, Fristen) zum Ein- und Ausblenden; die Auswahl merkt sich das Ger\u00e4t.'],
     ['neu', 'Kalender: Eintr\u00e4ge in der Tagesansicht sind antippbar \u2013 Aktion \u00f6ffnet die Aktion, Sitzung und Frist \u00f6ffnen das Bearbeiten-Formular, \ud83d\udce6 springt zur Ausleihe im Verleih.'],

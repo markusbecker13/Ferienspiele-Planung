@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zx';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zy';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -3234,11 +3234,19 @@ async function entLaden(){
   try{
     const j = await epCallOhneAktion({action:'admin_entwicklung_liste', pass: currentAuthPass});
     entCache = j.themen || [];
+    entErledigeId = null;
     entZeichnen();
+    // 3.5.0: Markierungen bleiben in dieser Ansicht sichtbar, gelten aber ab jetzt als gesehen
+    if(entCache.some(t=>t.rueckmeldung_neu)){
+      epCallOhneAktion({action:'admin_entwicklung_gelesen', pass: currentAuthPass}).then(()=>{
+        const be = document.getElementById('startEntwicklungBadge'); if(be){ be.style.display = 'none'; be.textContent = ''; }
+      }).catch(()=>{});
+    }
   }catch(e){
     el.innerHTML = '<div class="err">Konnte nicht geladen werden: ' + escapeHtml(e.message) + '</div>';
   }
 }
+let entErledigeId = null; // 3.5.0: Karte mit offenem Rückmeldungs-Feld
 function entSortiert(liste){
   const offen = liste.filter(t=>t.status !== 'erledigt').sort((x,y)=>String(y.erstellt_am).localeCompare(String(x.erstellt_am)));
   const erl = liste.filter(t=>t.status === 'erledigt').sort((x,y)=>String(y.erledigt_am).localeCompare(String(x.erledigt_am)));
@@ -3275,15 +3283,36 @@ function entZeichnen(){
         '<button class="btn ghost" type="button" data-ent="abbrechen" data-id="' + id + '" style="flex:1;">Abbrechen</button>' +
         '</div></div>';
     }
+    if(entErledigeId === t.id){
+      const wer = t.meins ? 'Du hast das Thema selbst eingetragen – es geht keine Nachricht raus.'
+        : t.benachrichtigbar ? escapeHtml(t.erstellt_von || 'Die eintragende Person') + ' sieht die Rückmeldung in der App und bekommt einen Hinweis aufs Handy (falls eingeschaltet).'
+        : 'Eingetragen ohne persönliches Konto – die Rückmeldung steht nur hier, es geht keine Nachricht raus.';
+      return '<div class="card" style="margin-bottom:8px;" data-ent-karte="' + id + '">' +
+        '<strong>' + escapeHtml(t.titel) + '</strong>' +
+        '<label style="display:block; font-size:0.85rem; color:#7a7266; margin:8px 0 4px 0;" for="entRueck_' + id + '">Rückmeldung (freiwillig)</label>' +
+        '<textarea rows="3" maxlength="2000" id="entRueck_' + id + '" data-ent-feld="rueckmeldung" placeholder="z. B. Ist in Version 3.5.0 umgesetzt." style="width:100%; box-sizing:border-box;"></textarea>' +
+        '<div class="dp-hint" style="margin:4px 0 0 0;">' + wer + ' Bitte keine Namen von Kindern, Familien oder Teamenden.</div>' +
+        '<div class="err" data-ent-fehler role="alert"></div>' +
+        '<div style="display:flex; gap:6px; margin-top:8px;">' +
+        '<button class="btn" type="button" data-ent="erledigen_ok" data-id="' + id + '" style="flex:1;">✓ Als erledigt speichern</button>' +
+        '<button class="btn ghost" type="button" data-ent="erledigen_abbrechen" data-id="' + id + '" style="flex:1;">Abbrechen</button>' +
+        '</div></div>';
+    }
     const meta = ['eingetragen von ' + escapeHtml(t.erstellt_von || '–') + ' am ' + escapeHtml(infothekDatum(t.erstellt_am))];
     if(t.geaendert_am) meta.push('geändert von ' + escapeHtml(t.geaendert_von || '–') + ' am ' + escapeHtml(infothekDatum(t.geaendert_am)));
     if(erledigt) meta.push('erledigt von ' + escapeHtml(t.erledigt_von || '–') + ' am ' + escapeHtml(infothekDatum(t.erledigt_am)));
-    return '<div class="card" style="margin-bottom:8px;' + (erledigt ? ' opacity:0.8;' : '') + '" data-ent-karte="' + id + '">' +
+    const neu = !!t.rueckmeldung_neu;
+    const rueckBlock = t.rueckmeldung
+      ? '<div class="ent-rueckmeldung" style="margin-top:6px; padding:6px 8px; border-radius:6px; background:#f7f4ee; font-size:0.9rem;">' +
+        '<div style="font-size:0.78rem; color:#7a7266;">💬 Rückmeldung von ' + escapeHtml(t.rueckmeldung_von || '–') + ' am ' + escapeHtml(infothekDatum(t.rueckmeldung_am)) + (erledigt ? '' : ' (vor dem Wiederöffnen)') + '</div>' +
+        '<div style="white-space:pre-wrap;">' + escapeHtml(t.rueckmeldung) + '</div></div>'
+      : '';
+    return '<div class="card" style="margin-bottom:8px;' + (erledigt && !neu ? ' opacity:0.8;' : '') + (neu ? ' border:2px solid var(--awo-red);' : '') + '" data-ent-karte="' + id + '"' + (neu ? ' data-ent-neu="1"' : '') + '>' +
       '<div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">' +
       '<strong style="' + (erledigt ? 'text-decoration:line-through;' : '') + '">' + escapeHtml(t.titel) + '</strong>' +
-      (erledigt ? '<span class="kd-badge">Erledigt</span>' : '<span class="kd-badge kd-gelb">Offen</span>') + '</div>' +
+      '<span>' + (neu ? '<span class="kd-badge kd-rot">Neue Rückmeldung</span> ' : '') + (erledigt ? '<span class="kd-badge">Erledigt</span>' : '<span class="kd-badge kd-gelb">Offen</span>') + '</span></div>' +
       (t.beschreibung ? '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(t.beschreibung) + '</div>' : '') +
-      '<div style="margin-top:6px; font-size:0.78rem; color:#7a7266;">' + meta.join(' · ') + '</div>' +
+      '<div style="margin-top:6px; font-size:0.78rem; color:#7a7266;">' + meta.join(' · ') + '</div>' + rueckBlock +
       '<div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">' +
       (erledigt
         ? '<button class="btn ghost" type="button" data-ent="oeffnen" data-id="' + id + '" style="' + klein + '">↩ Wieder offen</button>'
@@ -3339,7 +3368,9 @@ document.getElementById('entListe').addEventListener('click', async (ev)=>{
     const f = karte && karte.querySelector('[data-ent-fehler]');
     if(f) f.textContent = text; else document.getElementById('entError').textContent = text;
   };
-  if(art === 'bearbeiten'){ entBearbeiteId = id; entZeichnen(); return; }
+  if(art === 'bearbeiten'){ entBearbeiteId = id; entErledigeId = null; entZeichnen(); return; }
+  if(art === 'erledigen'){ entErledigeId = id; entBearbeiteId = null; entZeichnen(); const f = document.getElementById('entRueck_' + id); if(f) f.focus(); return; }
+  if(art === 'erledigen_abbrechen'){ entErledigeId = null; entZeichnen(); return; }
   if(art === 'abbrechen'){ entBearbeiteId = null; entZeichnen(); return; }
   if(art === 'loeschen'){
     if(!(await bestaetigen('Das Thema „' + t.titel + '“ endgültig löschen? Das lässt sich nicht rückgängig machen.', {ok: 'Löschen', abbrechen: 'Abbrechen', gefahr: true}))) return;
@@ -3353,8 +3384,14 @@ document.getElementById('entListe').addEventListener('click', async (ev)=>{
       const j = await epCallOhneAktion({action:'admin_entwicklung_speichern', pass: currentAuthPass, id, titel, beschreibung});
       entErsetzen(j.thema);
       entBearbeiteId = null;
-    }else if(art === 'erledigen' || art === 'oeffnen'){
-      const j = await epCallOhneAktion({action: art === 'erledigen' ? 'admin_entwicklung_erledigen' : 'admin_entwicklung_wieder_oeffnen', pass: currentAuthPass, id});
+    }else if(art === 'erledigen_ok'){
+      const rueckmeldung = (karte.querySelector('[data-ent-feld="rueckmeldung"]').value || '').trim();
+      const j = await epCallOhneAktion({action:'admin_entwicklung_erledigen', pass: currentAuthPass, id, rueckmeldung});
+      entErsetzen(j.thema);
+      entErledigeId = null;
+      if(rueckmeldung) document.getElementById('entError').textContent = j.benachrichtigt ? 'Erledigt. ' + (t.erstellt_von || 'Die eintragende Person') + ' wurde benachrichtigt.' : 'Erledigt. Die Rückmeldung steht am Thema.';
+    }else if(art === 'oeffnen'){
+      const j = await epCallOhneAktion({action:'admin_entwicklung_wieder_oeffnen', pass: currentAuthPass, id});
       entErsetzen(j.thema);
     }else if(art === 'loeschen'){
       await epCallOhneAktion({action:'admin_entwicklung_loeschen', pass: currentAuthPass, id});
@@ -6555,6 +6592,10 @@ async function aktualisiereSicherheitsUebersicht(){
     const bf = document.getElementById('vwFristenBadge');
     const fAnz = (j.fristen_ueberfaellig || 0) + (j.fristen_bald || 0);
     if(bf){ bf.textContent = fAnz ? String(fAnz) : ''; bf.style.display = fAnz ? 'inline-block' : 'none'; }
+    // 3.5.0: neue Rückmeldungen zu eigenen Themen in "Entwicklung APP"
+    const be = document.getElementById('startEntwicklungBadge');
+    const eAnz = j.entwicklung_rueckmeldungen_neu || 0;
+    if(be){ be.textContent = eAnz ? (eAnz === 1 ? 'Neue Rückmeldung' : eAnz + ' neue Rückmeldungen') : ''; be.style.display = eAnz ? 'inline-block' : 'none'; }
     const bk = document.getElementById('vwMassnahmenBadge');
     if(bk){ bk.textContent = j.massnahmen_ueberfaellig ? String(j.massnahmen_ueberfaellig) : ''; bk.style.display = j.massnahmen_ueberfaellig ? 'inline-block' : 'none'; }
     const teile = [];
@@ -22223,7 +22264,8 @@ const ANLEITUNG_DATEN = {
     <p>Sammelstelle für alles, was an der App verbessert, ergänzt oder repariert werden soll. <strong>Alle Admins</strong> sehen alle Einträge und dürfen jeden bearbeiten, abhaken und löschen. Teamende und Mitglieder sehen die Kachel nicht.</p>
     <p><strong>Eintragen:</strong> Titel (Pflicht) und Beschreibung (optional), dann „+ Thema eintragen“. Die App merkt sich, wer es wann eingetragen hat. Bitte keine Namen von Kindern, Familien oder Teamenden eintragen.</p>
     <p><strong>Ansichten:</strong> „Alle“, „Offen“ und „Erledigt“, jeweils mit Anzahl. Mit „✓ Erledigt“ wandert ein Thema nach „Erledigt“; mit „↩ Wieder offen“ holst du es zurück.</p>
-    <p><strong>Löschen:</strong> nur über den Knopf „Löschen“ mit Rückfrage. Die App löscht hier <strong>nie automatisch</strong>, auch keine erledigten Themen. Eintragen, Ändern, Abhaken und Löschen stehen im Protokoll (nur der Titel, nie die Beschreibung).</p>` },
+    <p><strong>Löschen:</strong> nur über den Knopf „Löschen“ mit Rückfrage. Die App löscht hier <strong>nie automatisch</strong>, auch keine erledigten Themen. Eintragen, Ändern, Abhaken und Löschen stehen im Protokoll (nur der Titel, nie die Beschreibung).</p>
+    <p><strong>Rückmeldung (seit 3.5.0):</strong> Bei „✓ Erledigt“ öffnet sich ein Feld für eine kurze Rückmeldung (freiwillig). Sie steht danach für alle Admins am Thema. Wer das Thema mit dem persönlichen Konto eingetragen hat, sieht an der Kachel „Entwicklung APP“ die rote Markierung „Neue Rückmeldung“ und bekommt einen neutralen Hinweis aufs Handy (ohne Titel und Text). Die Markierung verschwindet, sobald die Person die Liste geöffnet hat. Wer sein eigenes Thema abhakt, bekommt keine Nachricht.</p>` },
 
   verwaltung_versionen: { titel: 'Verwaltung → Versionsverlauf', modul: null, adminOnly: true, html: `
     <p>Nur für Konten-Verwalter sichtbar. Zeigt für jede Version der App, was sich geändert hat: <strong>Neu</strong> (neue Funktion), <strong>Geändert</strong> (Erweiterung), <strong>Behoben</strong> (Fehler behoben) und <strong>Text</strong> (Texte, Anleitung). Die neueste Version steht oben und ist aufgeklappt.</p>
@@ -22475,7 +22517,7 @@ document.addEventListener('click', (e)=>{
 // Der Service Worker schickt nur ein Kürzel (frist, sitzung, einladung, aktion, meldung, antwort, glocke):
 // entweder per Nachricht an die offene App oder als ?ziel=... beim Start. Die App merkt es sich, bis die Person
 // angemeldet ist, und öffnet dann je nach Rolle die passende Seite. Unbekannte Kürzel werden ignoriert.
-var PUSH_ZIEL_ERLAUBT = ['frist','sitzung','einladung','aktion','meldung','antwort','glocke'];
+var PUSH_ZIEL_ERLAUBT = ['frist','sitzung','einladung','aktion','meldung','antwort','glocke','entwicklung'];
 function pushZielMerken(z){
   z = String(z || '');
   if(PUSH_ZIEL_ERLAUBT.indexOf(z) < 0) return;
@@ -22487,6 +22529,7 @@ function pushZielAnwenden(){
   if(!z || !appEntsperrt) return;
   var klick = function(id){ var el = document.getElementById(id); if(el) el.click(); };
   try{
+    if(userRole === 'admin' && z === 'entwicklung'){ pushZielOffen = ''; zeigeStartEntwicklung(); return; }
     if(userRole === 'admin'){
       var kachel = { frist:'vwKachelFristen', sitzung:'vwKachelSitzungen', einladung:'vwKachelSitzungen', aktion:'vwKachelKalender', meldung:'vwKachelMeldungen' }[z];
       if(!kachel) { pushZielOffen = ''; return; }
