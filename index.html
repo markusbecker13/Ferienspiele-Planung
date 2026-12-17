@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-17-8zz">
+<meta name="app-version" content="2026-12-17-90a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -528,6 +528,7 @@
     <div id="allgInfoListe" style="text-align:left; margin:10px 0;">Lädt…</div>
     <div id="allgInfoNeuBereich" style="display:none; margin-bottom:14px;">
       <textarea id="allgInfoText" rows="3" style="width:100%; font-family:inherit; font-size:inherit; padding:8px; border:1px solid #e5ddd0; border-radius:6px; box-sizing:border-box; resize:vertical;" placeholder="Neue Info eintragen…"></textarea>
+      <button class="btn ghost" type="button" id="allgInfoVorschauBtn" style="width:100%; margin-top:6px;">👁 Vorschau für das Team</button>
       <button class="btn ghost" id="allgInfoAnlegenBtn" style="width:100%; margin-top:6px;">Info hinzufügen</button>
     </div>
 
@@ -1499,6 +1500,7 @@
 
           <div class="dp-hint" style="margin-top:10px;">Eingeladen (nur für die Sitzungsplanung freigeschaltete Personen wählbar):</div>
           <div id="sitzEinladenListe" style="max-height:220px; overflow-y:auto; border:1px solid #e5ddd0; border-radius:8px; padding:8px; margin-top:4px;">Lädt…</div>
+          <button class="btn ghost" type="button" id="sitzVorschauBtn" style="width:100%; margin-top:10px;">👁 Vorschau für die Eingeladenen</button>
           <div style="display:flex; gap:6px; margin-top:10px;">
             <button class="btn ghost" id="sitzSpeichernBtn" style="flex:1;">Speichern</button>
             <button class="btn ghost" id="sitzAbbrechenBtn" style="flex:1;">Abbrechen</button>
@@ -1726,6 +1728,7 @@
         </div>
 
         <div style="display:flex; gap:6px; margin-top:10px;">
+          <button class="btn ghost" type="button" id="spAVorschauBtn" style="flex:1;">👁 Vorschau</button>
           <button class="btn ghost" id="spASpeichernBtn" style="flex:1;">Speichern</button>
           <button class="btn ghost" id="spAAbbrechenBtn" style="flex:1;">Abbrechen</button>
         </div>
@@ -1885,6 +1888,7 @@
       <button class="btn ghost" id="avEmailVorlageEinfuegenBtn">Einfügen</button>
     </div>
     <textarea id="avEmailText" rows="4" style="width:100%; margin:0 0 10px 0; font-family:inherit; font-size:inherit; padding:8px; border:1px solid #e5ddd0; border-radius:6px; box-sizing:border-box; resize:vertical;" placeholder="Leer lassen, um den Info-Text oben auch als E-Mail-Text zu verwenden…"></textarea>
+    <button class="btn ghost" type="button" id="avMailVorschauBtn" style="width:100%; margin-bottom:8px;">✉️ Vorschau der Mail „Neue Aktion“</button>
     <button class="btn ghost" id="avEmailTextSpeichernBtn" style="width:100%; margin-bottom:14px;">E-Mail-Text speichern</button>
 
         </div>

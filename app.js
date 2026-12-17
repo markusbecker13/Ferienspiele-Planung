@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zz';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90a';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -2417,15 +2417,10 @@ async function zeigeSitzungenBereich(vonWo){
   }
 }
 
-function renderSitzMeineListe(einladungen){
-  const listeEl = document.getElementById('sitzMeineListe');
-  if(einladungen.length === 0){
-    listeEl.innerHTML = '<p style="color:#7a7266; margin:0;">Aktuell keine Einladungen.</p>';
-    return;
-  }
-  const fmt = iso=>new Date(iso).toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
-  const ANTWORT_LABEL = {offen:'Noch offen', zusage:'✅ Zugesagt', absage:'❌ Abgesagt'};
-  listeEl.innerHTML = einladungen.map(e=>{
+// 3.7.0: eine Einladung so, wie Team und Mitglieder sie unter „Sitzungen“ sehen (Team-Ansicht und Vorschau).
+function sitzMeineKarteHtml(e){
+    const fmt = iso=>new Date(iso).toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+    const ANTWORT_LABEL = {offen:'Noch offen', zusage:'✅ Zugesagt', absage:'❌ Abgesagt'};
     const s = e.sitzung;
     const tops = Array.isArray(s.tagesordnungspunkte) ? s.tagesordnungspunkte.filter(t=>t && t.text && t.text.trim()) : [];
     const topListe = tops.length>0 ? `<div style="font-size:0.85rem; margin:6px 0;"><strong>Themen:</strong> ${tops.map(t=>escapeHtml(t.text)).join(', ')}</div>` : '';
@@ -2453,7 +2448,14 @@ function renderSitzMeineListe(einladungen){
         <button class="btn ghost sitzAbsageBtn" data-id="${escapeHtml(e.id)}" style="flex:1; ${e.antwort==='absage'?'border-color:var(--ink); font-weight:bold;':''}">❌ Absagen</button>
       </div>` : ''}
     </div>`;
-  }).join('');
+}
+function renderSitzMeineListe(einladungen){
+  const listeEl = document.getElementById('sitzMeineListe');
+  if(einladungen.length === 0){
+    listeEl.innerHTML = '<p style="color:#7a7266; margin:0;">Aktuell keine Einladungen.</p>';
+    return;
+  }
+  listeEl.innerHTML = einladungen.map(sitzMeineKarteHtml).join('');
 
   listeEl.querySelectorAll('.sitzPdfMeinBtn').forEach(btn=>{
     btn.addEventListener('click', ()=>sitzPdfOeffnen(btn.dataset.id, aktiverSitzungenTeilnehmerTyp, aktiverSitzungenTeilnehmerId, 'tagesordnung'));
@@ -2769,6 +2771,20 @@ document.getElementById('allgEmailWiderrufenBtn').addEventListener('click', asyn
   }
 });
 
+// 3.7.0: eine Info so, wie sie unter „Allgemein → Infos von der Leitung“ steht (Team-Ansicht und Vorschau).
+function allgInfoZeile(i, mitLoeschen){
+  const row = document.createElement('div');
+  row.style.cssText = 'padding:10px 4px; border-bottom:1px solid #eee;';
+  const delBtn = mitLoeschen ? `<button class="del" title="Entfernen" style="margin-left:8px;">✕</button>` : '';
+  row.innerHTML = `
+        <div style="white-space:pre-wrap; margin-bottom:4px;">${escapeHtml(i.text)}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; color:var(--ink-soft);">
+          <span>${fmtDateFull((i.erstellt_am||'').slice(0,10))}</span>
+          ${delBtn}
+        </div>
+      `;
+  return row;
+}
 async function renderAllgInfos(){
   const el = document.getElementById('allgInfoListe');
   el.textContent = 'Lädt…';
@@ -2781,16 +2797,7 @@ async function renderAllgInfos(){
     }
     el.innerHTML = '';
     infos.forEach(i=>{
-      const row = document.createElement('div');
-      row.style.cssText = 'padding:10px 4px; border-bottom:1px solid #eee;';
-      const delBtn = isAdmin() ? `<button class="del" title="Entfernen" style="margin-left:8px;">✕</button>` : '';
-      row.innerHTML = `
-        <div style="white-space:pre-wrap; margin-bottom:4px;">${escapeHtml(i.text)}</div>
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; color:var(--ink-soft);">
-          <span>${fmtDateFull((i.erstellt_am||'').slice(0,10))}</span>
-          ${delBtn}
-        </div>
-      `;
+      const row = allgInfoZeile(i, isAdmin());
       if(isAdmin()){
         row.querySelector('.del').addEventListener('click', async ()=>{
           try{
@@ -2806,6 +2813,14 @@ async function renderAllgInfos(){
     document.getElementById('allgError').textContent = 'Fehler beim Laden der Infos: '+e.message;
   }
 }
+document.getElementById('allgInfoVorschauBtn').addEventListener('click', ()=>{
+  const text = document.getElementById('allgInfoText').value.trim();
+  const hinweise = ['So steht die Info bei allen, die für „📋 Allgemein“ freigeschaltet sind, ganz oben unter „Infos von der Leitung“. Es gibt dazu keine Mail und keinen Hinweis aufs Handy.'];
+  const w = document.createElement('div');
+  if(text) w.appendChild(allgInfoZeile({text, erstellt_am: new Date().toISOString()}, false));
+  else hinweise.push('Noch kein Text eingetragen.');
+  teamVorschauOeffnen({titel: 'Infos von der Leitung', inhalt: w, hinweise});
+});
 document.getElementById('allgInfoAnlegenBtn').addEventListener('click', async ()=>{
   const text = document.getElementById('allgInfoText').value.trim();
   if(!text) return;
@@ -6009,7 +6024,7 @@ function teamVorschauOeffnen(o){
   kopf.className = 'tv-kopf';
   const h = document.createElement('h3');
   h.id = 'tvTitel';
-  h.textContent = '👁 Vorschau – so sieht es ' + (o.wer || 'das Team') + ' (nicht gespeichert)';
+  h.textContent = '👁 Vorschau – ' + (o.kopf || ('so sieht es ' + (o.wer || 'das Team'))) + ' (nicht gespeichert)';
   const x = document.createElement('button');
   x.type = 'button'; x.className = 'tv-x'; x.id = 'tvSchliessenX'; x.setAttribute('aria-label', 'Vorschau schließen'); x.textContent = '✕';
   kopf.appendChild(h); kopf.appendChild(x);
@@ -7728,6 +7743,27 @@ document.getElementById('spANeuBtn').addEventListener('click', ()=>{
   spAFormularZuruecksetzen();
   document.getElementById('spAFormularContainer').style.display = 'block';
 });
+document.getElementById('spAVorschauBtn').addEventListener('click', ()=>{
+  const id = document.getElementById('spABearbeiteId').value || '';
+  const alt = id ? (spVerwaltungCache.find(x=>x.id===id) || null) : null;
+  const titel = document.getElementById('spATitel').value.trim();
+  const s = {
+    titel: titel || '(noch ohne Titel)',
+    beschreibung: document.getElementById('spABeschreibung').value.trim() || null,
+    kategorie: document.getElementById('spAKategorie').value,
+    altersgruppe: document.getElementById('spAAltersgruppe').value.trim() || null,
+    teilnehmerzahl: document.getElementById('spATeilnehmerzahl').value.trim() || null,
+    material: document.getElementById('spAMaterial').value.trim() || null,
+    ort_drinnen: document.getElementById('spAOrtDrinnen').checked,
+    ort_draussen: document.getElementById('spAOrtDraussen').checked,
+  };
+  const hinweise = ['So steht das Spiel im Katalog unter „Allgemein → 🎲 Spiele“.'];
+  if(!alt) hinweise.push('Ein neues Spiel der Leitung ist nach dem Speichern sofort für alle Teamenden sichtbar.');
+  else if(alt.status === 'vorschlag') hinweise.push('Das ist noch ein Vorschlag. Speichern veröffentlicht ihn nicht; erst „✓ Veröffentlichen“ macht ihn für das Team sichtbar.');
+  else if(alt.status === 'abgelehnt') hinweise.push('Dieser Vorschlag ist abgelehnt und für das Team nicht im Katalog.');
+  if(!titel) hinweise.push('Noch kein Titel eingetragen.');
+  teamVorschauOeffnen({titel: 'Spiel: ' + s.titel, inhalt: spKarteTeamHtml(s), hinweise});
+});
 document.getElementById('spAAbbrechenBtn').addEventListener('click', ()=>{
   spAFormularZuruecksetzen();
   document.getElementById('spAFormularContainer').style.display = 'none';
@@ -7804,6 +7840,17 @@ async function spLadeKatalog(){
   }
 }
 
+// 3.7.0: ein Spiel so, wie es im Katalog der Teamenden steht (Team-Ansicht und Vorschau).
+function spKarteTeamHtml(s){
+    const meta = [spKategorieLabel(s.kategorie), s.altersgruppe, s.teilnehmerzahl, spOrtText(s)].filter(Boolean).join(' · ');
+    return `
+      <div class="card" style="margin-bottom:8px;">
+        <strong>${escapeHtml(s.titel)}</strong><br>
+        <span style="font-size:0.8rem; color:#7a7266;">${escapeHtml(meta)}</span>
+        ${s.beschreibung ? `<p style="font-size:0.85rem; margin:6px 0 0 0; white-space:pre-wrap;">${escapeHtml(s.beschreibung)}</p>` : ''}
+        ${s.material ? `<p style="font-size:0.8rem; color:#7a7266; margin:4px 0 0 0;">Material: ${escapeHtml(s.material)}</p>` : ''}
+      </div>`;
+}
 function spRenderKatalog(){
   const el = document.getElementById('spListe');
   const suche = (document.getElementById('spSuche').value || '').trim().toLowerCase();
@@ -7826,16 +7873,7 @@ function spRenderKatalog(){
     el.innerHTML = '<p style="color:#7a7266; font-size:0.85rem;">Keine passenden Spiele gefunden.</p>';
     return;
   }
-  el.innerHTML = gefiltert.map(s=>{
-    const meta = [spKategorieLabel(s.kategorie), s.altersgruppe, s.teilnehmerzahl, spOrtText(s)].filter(Boolean).join(' · ');
-    return `
-      <div class="card" style="margin-bottom:8px;">
-        <strong>${escapeHtml(s.titel)}</strong><br>
-        <span style="font-size:0.8rem; color:#7a7266;">${escapeHtml(meta)}</span>
-        ${s.beschreibung ? `<p style="font-size:0.85rem; margin:6px 0 0 0; white-space:pre-wrap;">${escapeHtml(s.beschreibung)}</p>` : ''}
-        ${s.material ? `<p style="font-size:0.8rem; color:#7a7266; margin:4px 0 0 0;">Material: ${escapeHtml(s.material)}</p>` : ''}
-      </div>`;
-  }).join('');
+  el.innerHTML = gefiltert.map(spKarteTeamHtml).join('');
 }
 
 function spRenderMeineVorschlaege(){
@@ -9295,6 +9333,32 @@ document.getElementById('sitzSpeichernBtn').addEventListener('click', async ()=>
     statusEl.textContent = '⚠️ Konnte nicht gespeichert werden: '+e.message;
   }
 });
+document.getElementById('sitzVorschauBtn').addEventListener('click', ()=>{
+  const id = document.getElementById('sitzBearbeiteId').value || '';
+  const alt = id ? (sitzSitzungenCache.find(x=>x.id===id) || null) : null;
+  const titel = document.getElementById('sitzTitel').value.trim();
+  const beginnRoh = document.getElementById('sitzBeginn').value;
+  const endeRoh = document.getElementById('sitzEnde').value;
+  const hinweise = ['So sehen Eingeladene (Team und Mitglieder) die Sitzung unter „🗓️ Sitzungen“, mit „Noch offen“ als Antwort. Die Einladungs-Mail sieht anders aus und ist hier nicht enthalten.'];
+  if(!beginnRoh){
+    hinweise.push('Noch kein Beginn eingetragen. Ohne Beginn lässt sich die Sitzung nicht speichern.');
+    teamVorschauOeffnen({titel: 'Sitzung', kopf: 'so sehen es die Eingeladenen', inhalt: document.createElement('div'), hinweise});
+    return;
+  }
+  const status = document.getElementById('sitzAbgesagt').checked ? 'abgesagt' : 'geplant';
+  const tops = sitzAktuelleTops.filter(t=>t.text && t.text.trim()).map(t=>({text: t.text.trim(), notiz: (t.notiz||'').trim() || null}));
+  if(status === 'abgesagt') hinweise.push('„Abgesagt“ ist angehakt: Die Sitzung erscheint blass mit „Sitzung abgesagt“, Zu- und Absage gehen nicht.');
+  if(tops.some(t=>t.notiz)) hinweise.push('Protokoll-Notizen sind eingetragen: Sie stehen nach dem Speichern bei allen Eingeladenen.');
+  if(sitzAusgewaehlteEinladungen.size === 0) hinweise.push('Noch niemand eingeladen. Sehen können die Sitzung nur Eingeladene.');
+  else hinweise.push('Eingeladen: ' + sitzAusgewaehlteEinladungen.size + (sitzAusgewaehlteEinladungen.size === 1 ? ' Person.' : ' Personen.'));
+  if(!titel) hinweise.push('Noch kein Titel eingetragen.');
+  const e = {id: 'vorschau', antwort: 'offen', sitzung: {
+    id: 'vorschau', titel: titel || '(noch ohne Titel)', beschreibung: document.getElementById('sitzBeschreibung').value.trim(),
+    ort: document.getElementById('sitzOrt').value.trim(), beginn: new Date(beginnRoh).toISOString(), ende: endeRoh ? new Date(endeRoh).toISOString() : null,
+    status, tagesordnungspunkte: tops,
+    tagesordnung_pdf_dateiname: alt ? alt.tagesordnung_pdf_dateiname : null, protokoll_pdf_dateiname: alt ? alt.protokoll_pdf_dateiname : null}};
+  teamVorschauOeffnen({titel: 'Sitzung: ' + e.sitzung.titel, kopf: 'so sehen es die Eingeladenen', inhalt: sitzMeineKarteHtml(e), hinweise});
+});
 document.getElementById('sitzAbbrechenBtn').addEventListener('click', ()=>{
   sitzFormularZuruecksetzen();
   document.getElementById('sitzFormularContainer').style.display = 'none';
@@ -10658,6 +10722,40 @@ document.getElementById('avInfoVorschauBtn').addEventListener('click', ()=>{
   if(!document.getElementById('avEmailText').value.trim() && info) hinweise.push('Es gibt keinen eigenen E-Mail-Text: Die Mail „Neue Aktion“ nutzt diese Info.');
   const box = teamOffeneAktionBox({name: a0.name, typ: a0.typ, ort: a0.ort, benoetigte_personal: null, info_fuer_interesse: info || null}, '', null);
   teamVorschauOeffnen({titel: 'Info für Teamende: ' + a0.name, inhalt: box, hinweise});
+});
+// 3.7.0: Vorschau der Mail „Neue Aktion“. Betreff und Text baut der Server genau wie beim echten
+// Versand (Gruß, Fußzeile, Textbaustein); die Aktion admin_aktion_mail_vorschau liest nur und verschickt nichts.
+document.getElementById('avMailVorschauBtn').addEventListener('click', async ()=>{
+  const a0 = avAktuelleAktion;
+  if(!a0) return;
+  const btn = document.getElementById('avMailVorschauBtn');
+  const errEl = document.getElementById('avError');
+  btn.disabled = true;
+  try{
+    const r = await epCallOhneAktion({action:'admin_aktion_mail_vorschau', pass: currentAuthPass, aktionId: a0.id,
+      infoText: document.getElementById('avInfoText').value, emailText: document.getElementById('avEmailText').value});
+    const hinweise = [];
+    if(r.schonSichtbar) hinweise.push('Die Aktion ist schon für Teamende sichtbar. Die Mail ging bereits beim Sichtbar-Schalten; eine Änderung am Text verschickt nichts neu.');
+    else hinweise.push('Die Mail geht automatisch raus, sobald „Für Teamende zur Interesse-Anmeldung sichtbar“ eingeschaltet wird.');
+    if(r.mailAusgeschaltet) hinweise.push('„E-Mail-Benachrichtigungen für diese Aktion“ ist aus: Bei dieser Aktion (nur ausgewählte Teamende) geht keine Mail.');
+    else hinweise.push('Sie ginge an ' + r.empfaengerAnzahl + (r.empfaengerAnzahl === 1 ? ' Person' : ' Personen') + (r.eingegrenzt ? ' (nur die ausgewählten Teamenden)' : '') + ' mit hinterlegter Adresse und Häkchen „Benachrichtigungen“, jede einzeln und mit ihrem Vornamen.');
+    if(!r.versandEingerichtet) hinweise.push('Der Mailversand ist auf dem Server nicht eingerichtet; zurzeit geht gar keine Mail.');
+    hinweise.push('Dazu kommen ein Hinweis in der Glocke und aufs Handy (Titel und Info-Text).');
+    const w = document.createElement('div');
+    w.className = 'tv-mail';
+    const kopf = document.createElement('div');
+    kopf.className = 'tv-mail-betreff';
+    kopf.textContent = 'Betreff: ' + r.betreff;
+    const text = document.createElement('div');
+    text.className = 'tv-mail-text';
+    text.textContent = r.text;
+    w.appendChild(kopf); w.appendChild(text);
+    teamVorschauOeffnen({titel: 'E-Mail „Neue Aktion“: ' + a0.name, kopf: 'so sehen es die Empfänger', inhalt: w, hinweise});
+  }catch(e){
+    errEl.textContent = 'Vorschau der Mail nicht möglich: ' + e.message;
+  }finally{
+    btn.disabled = false;
+  }
 });
 document.getElementById('avInfoSpeichernBtn').addEventListener('click', async ()=>{
   if(!avAktuelleAktion) return;
@@ -22414,6 +22512,7 @@ const ANLEITUNG_DATEN = {
     <p>Jede Kachel hat einen eigenen „?"-Hilfe-Knopf.</p>` },
 
   allgemein_info: { titel: 'Allgemein → Infos von der Leitung', modul: null, adminOnly: false, html: `
+    <p><strong>👁 Vorschau für das Team (seit 3.7.0, Leitung):</strong> zeigt eine neue Info so, wie das Team sie sieht, bevor du sie hinzufügst. Die Vorschau speichert und sendet nichts.</p>
     <p>Einseitige Ankündigungen — nur Admin schreibt, alle mit Zugriff auf „Allgemein" lesen mit.</p>` },
 
   allgemein_rueckmeldung: { titel: 'Allgemein → Rückmeldungen ans Team', modul: null, adminOnly: false, html: `

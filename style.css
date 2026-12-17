@@ -734,3 +734,7 @@ details.ober-gruppe>summary:focus-visible{outline:3px solid #22272F;outline-offs
 #tvOverlay .tv-rahmen a{cursor:default;}
 #tvOverlay .tv-fuss{display:flex; justify-content:flex-end; margin-top:12px;}
 @media print{#tvOverlay{display:none !important;}}
+/* 3.7.0: Mail-Vorschau */
+#tvOverlay .tv-mail{background:#fff; border:1px solid #e5ddd0; border-radius:8px; padding:10px 12px; font-size:0.9rem;}
+#tvOverlay .tv-mail-betreff{font-weight:700; padding-bottom:6px; margin-bottom:8px; border-bottom:1px solid #eee;}
+#tvOverlay .tv-mail-text{white-space:pre-wrap; line-height:1.45;}
