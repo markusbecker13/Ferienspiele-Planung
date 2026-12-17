@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90a';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90b';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -10737,7 +10737,7 @@ document.getElementById('avMailVorschauBtn').addEventListener('click', async ()=
     const hinweise = [];
     if(r.schonSichtbar) hinweise.push('Die Aktion ist schon für Teamende sichtbar. Die Mail ging bereits beim Sichtbar-Schalten; eine Änderung am Text verschickt nichts neu.');
     else hinweise.push('Die Mail geht automatisch raus, sobald „Für Teamende zur Interesse-Anmeldung sichtbar“ eingeschaltet wird.');
-    if(r.mailAusgeschaltet) hinweise.push('„E-Mail-Benachrichtigungen für diese Aktion“ ist aus: Bei dieser Aktion (nur ausgewählte Teamende) geht keine Mail.');
+    if(r.mailAusgeschaltet) hinweise.push('„E-Mail- und Handy-Benachrichtigungen für diese Aktion“ ist aus: Es geht keine Mail und kein Hinweis aufs Handy, nur die Glocke in der App.');
     else hinweise.push('Sie ginge an ' + r.empfaengerAnzahl + (r.empfaengerAnzahl === 1 ? ' Person' : ' Personen') + (r.eingegrenzt ? ' (nur die ausgewählten Teamenden)' : '') + ' mit hinterlegter Adresse und Häkchen „Benachrichtigungen“, jede einzeln und mit ihrem Vornamen.');
     if(!r.versandEingerichtet) hinweise.push('Der Mailversand ist auf dem Server nicht eingerichtet; zurzeit geht gar keine Mail.');
     hinweise.push('Dazu kommen ein Hinweis in der Glocke und aufs Handy (Titel und Info-Text).');

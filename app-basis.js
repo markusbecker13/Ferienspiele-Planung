@@ -2,17 +2,20 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-90a';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-90b';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.7.0';
+window.APP_VERSIONEN.anzeige = '3.7.1';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.7.1', kennung: '90b', datum: '2026-12-17', punkte: [
+    ['geaendert', 'Schalter \u201eE-Mail- und Handy-Benachrichtigungen f\u00fcr diese Aktion\u201c gilt jetzt immer: Ist er aus, geht zu dieser Aktion keine Mail und kein Handy-Hinweis, auch nicht die Ank\u00fcndigung \u201eNeue Aktion\u201c an alle Teamenden. Bisher wirkte er nur bei Aktionen f\u00fcr ausgew\u00e4hlte Teamende. Die Glocke in der App bleibt.'],
+  ] },
   { version: '3.7.0', kennung: '90a', datum: '2026-12-17', punkte: [
     ['neu', 'Vorschau \u201eSo sieht es das Team\u201c an vier weiteren Stellen: Infos von der Leitung (Allgemein), Sitzung (Einladung und Protokoll, wie Team und Mitglieder sie sehen), Spiel im Katalog, E-Mail \u201eNeue Aktion\u201c mit Betreff, Text, Gru\u00df und Fu\u00dfzeile.'],
     ['neu', 'Die Mail-Vorschau nennt, an wie viele Personen die Mail ginge und wann sie verschickt wird. Sie verschickt nichts.'],
