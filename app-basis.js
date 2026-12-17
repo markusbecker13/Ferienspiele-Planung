@@ -2,17 +2,22 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zu';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zv';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.1.2';
+window.APP_VERSIONEN.anzeige = '3.2.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.2.0', kennung: '8zv', datum: '2026-12-17', punkte: [
+    ['neu', 'Verwaltung \u2192 Meldungen: \u201eSelbst etwas melden\u201c. Admins nutzen dieselbe Maske wie die Teamenden (anonym oder mit Namen, mit \u201eMeine Meldungen\u201c).'],
+    ['neu', 'Meldungen haben eine Priorit\u00e4t (hoch, mittel, niedrig, nicht eingestuft), die nur die Leitung setzt und sieht: Kennzeichen, Sortierung, Filter und Hinweis im Banner.'],
+    ['behoben', 'Teamende mit pers\u00f6nlichem Zugang konnten nur anonym melden; \u201eMit meinem Namen\u201c, \u201eMeine Meldungen\u201c und die Markierung \u201eNeue Antwort\u201c fehlten.'],
+  ] },
   { version: '3.1.2', kennung: '8zu', datum: '2026-12-16', punkte: [
     ['text', 'Kachel \u201eBenachrichtigungen\u201c: Die Texte erw\u00e4hnen keine PIN-Wiederherstellung mehr. Die E-Mail-Adresse dient f\u00fcr Benachrichtigungen und f\u00fcr Sicherheitshinweise zum Zugang; ein vergessenes Passwort setzt die Leitung zur\u00fcck.'],
   ] },

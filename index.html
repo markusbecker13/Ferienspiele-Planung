@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-16-8zu">
+<meta name="app-version" content="2026-12-17-8zv">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -484,6 +484,7 @@
       <label for="meldungText">Was möchtest du mitteilen?</label>
       <textarea id="meldungText" rows="8" maxlength="4000" style="width:100%; box-sizing:border-box;" placeholder="Was ist passiert, wo und wann ungefähr, was wäre hilfreich?"></textarea>
       <p class="dp-hint" style="margin:4px 0 10px 0;">Bitte <strong>keine Namen</strong> von Kindern, Eltern oder Kolleginnen und Kollegen und keine Telefonnummern oder E-Mail-Adressen. Beschreibe die Situation, nicht die Person.</p>
+      <p class="dp-hint" id="meldungAdminHinweis" style="display:none; margin:0 0 10px 0; background:#fff7e0; border:1px solid #f0d58a; border-radius:8px; padding:8px 10px;">Du meldest als Admin. <strong>Anonym</strong> heißt auch hier: Die App speichert keinen Absender. Bei nur vier Admins können die anderen aber oft ahnen, von wem eine Meldung kommt.</p>
       <div id="meldungArtBereich" style="border:1px solid #e5ddd0; border-radius:10px; padding:10px 12px; margin:0 0 10px 0;">
         <label style="display:block; margin:0 0 6px 0;"><input type="radio" name="meldungArt" id="meldungArtAnonym" value="anonym" checked> <strong>Anonym</strong></label>
         <p class="dp-hint" style="margin:0 0 10px 22px;">Niemand sieht, von wem die Meldung kommt: kein Name, keine Uhrzeit, kein Code. Du bekommst deshalb auch keine Antwort.</p>
@@ -993,14 +994,23 @@
     <!-- Unterbereich: Meldungen von Teamenden (anonym oder mit Namen) -->
     <div id="vwMeldungenView" style="display:none; text-align:left;">
       <h2 style="text-align:center;">📣 Meldungen</h2>
-      <p style="color:#7a7266;">Meldungen der Teamenden an die Leitung. <strong>Anonyme</strong> Meldungen haben keinen Absender und keinen Rückkanal. Alle Admins lesen alles. Bitte nichts davon weitergeben, was auf eine Person schließen lässt.</p>
-      <div style="display:flex; gap:8px; align-items:center; margin:0 0 8px 0;">
+      <p style="color:#7a7266;">Meldungen der Teamenden und der Admins an die Leitung. <strong>Anonyme</strong> Meldungen haben keinen Absender und keinen Rückkanal. Alle Admins lesen alles. Bitte nichts davon weitergeben, was auf eine Person schließen lässt.</p>
+      <button class="btn" type="button" id="vwMeldungSelbstBtn" style="width:100%; margin:0 0 10px 0; display:none;">📣 Selbst etwas melden</button>
+      <div style="display:flex; gap:8px; align-items:center; margin:0 0 8px 0; flex-wrap:wrap;">
         <label for="vwMeldungenFilter" style="margin:0;">Anzeigen:</label>
         <select id="vwMeldungenFilter" style="flex:1;">
           <option value="offen">Offen (neu und in Bearbeitung)</option>
           <option value="neu">Nur neue</option>
           <option value="erledigt">Erledigt</option>
           <option value="alle">Alle</option>
+        </select>
+        <label for="vwMeldungenPrioFilter" style="margin:0;">Priorität:</label>
+        <select id="vwMeldungenPrioFilter" style="flex:1;">
+          <option value="">Alle</option>
+          <option value="hoch">Hoch</option>
+          <option value="mittel">Mittel</option>
+          <option value="niedrig">Niedrig</option>
+          <option value="__keine">Nicht eingestuft</option>
         </select>
       </div>
       <div class="dp-hint" id="vwMeldungenStatus"></div>

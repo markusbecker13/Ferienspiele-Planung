@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zu';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zv';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -6174,8 +6174,17 @@ const MELDUNG_KATEGORIE_HINWEIS = {
 let meldungZurueckZiel = 'team';   // 'team' = Übersicht der Teamenden, 'login' = Namensabfrage
 let meldungNurAnonym = false;
 
+// 3.2.0: Admins melden über ihr Konto in der Team-Rolle (ansicht 'team'); der Server setzt die Person selbst
+// bzw. verwirft sie bei anonymen Meldungen.
+let meldungAlsAdmin = false;
+function meldungAdminMoeglich(){
+  return userRole === 'admin' && !!adminKontoModus && Array.isArray(kontoRollenListe) && kontoRollenListe.indexOf('team') >= 0;
+}
+function meldungMit(payload){ return meldungAlsAdmin ? {...payload, ansicht: 'team'} : payload; }
 function meldungIdentifiziert(){
-  return userRole === 'team' && !!teamPersonId && !!personToken;
+  if(meldungAlsAdmin) return meldungAdminMoeglich();
+  // 3.2.0: mit persönlichem Zugang (Konto) gibt es kein personToken; die Identität kommt vom Server.
+  return userRole === 'team' && !!teamPersonId && (!!personToken || !!adminKontoModus);
 }
 function meldungKategorieHinweisZeigen(){
   document.getElementById('meldungKategorieHinweis').textContent = MELDUNG_KATEGORIE_HINWEIS[document.getElementById('meldungKategorie').value] || '';
@@ -6189,7 +6198,9 @@ function zeigeMeldungBereich(welcher){
 }
 function zeigeMeldungScreen(ziel){
   meldungZurueckZiel = ziel || 'team';
-  meldungNurAnonym = !(meldungZurueckZiel === 'team' && meldungIdentifiziert());
+  meldungAlsAdmin = meldungZurueckZiel === 'admin';
+  meldungNurAnonym = !((meldungZurueckZiel === 'team' || meldungZurueckZiel === 'admin') && meldungIdentifiziert());
+  document.getElementById('meldungAdminHinweis').style.display = meldungAlsAdmin ? 'block' : 'none';
   alleAuswahlScreensAusblenden();
   document.getElementById('meldungScreen').style.display = 'grid';
   document.getElementById('meldungText').value = '';
@@ -6207,6 +6218,7 @@ document.getElementById('teamIdMeldungBtn').addEventListener('click', ()=>zeigeM
 document.getElementById('meldungZurueckBtn').addEventListener('click', ()=>{
   document.getElementById('meldungText').value = '';
   alleAuswahlScreensAusblenden();
+  if(meldungZurueckZiel === 'admin'){ meldungAlsAdmin = false; zeigeVerwaltung().then(oeffneVwMeldungen); return; }
   if(meldungZurueckZiel === 'login') zeigeTeamIdentifikation(); else zeigeTeamAktionsUebersicht();
 });
 document.getElementById('meldungNochEineBtn').addEventListener('click', ()=>zeigeMeldungScreen(meldungZurueckZiel));
@@ -6231,9 +6243,9 @@ document.getElementById('meldungSendenBtn').addEventListener('click', async ()=>
       try{
         if(anonym){
           // Bewusst epCallRoh: kein personToken, kein Name. Nur das Team-Passwort weist aus, dass es Teamende sind.
-          await epCallRoh({action:'meldung_anonym_senden', pass: currentAuthPass, kategorie, text, trotzdem});
+          await epCallRoh(meldungMit({action:'meldung_anonym_senden', pass: currentAuthPass, kategorie, text, trotzdem}));
         }else{
-          await epCallOhneAktion({action:'meldung_senden', pass: currentAuthPass, kategorie, text, trotzdem});
+          await epCallOhneAktion(meldungMit({action:'meldung_senden', pass: currentAuthPass, kategorie, text, trotzdem}));
         }
         break;
       }catch(e){
@@ -6266,7 +6278,7 @@ async function aktualisiereMeldungNeuBadge(){
   const el = document.getElementById('teamMeldungNeuBadge');
   if(!el) return;
   el.style.display = 'none';
-  if(userRole !== 'team' || !teamPersonId || !personToken) return;
+  if(userRole !== 'team' || !teamPersonId || !(personToken || adminKontoModus)) return;
   try{
     const r = await epCallOhneAktion({action:'meldungen_meine_zaehler', pass: currentAuthPass});
     const n = r && r.anzahl ? r.anzahl : 0;
@@ -6279,7 +6291,7 @@ async function renderMeineMeldungen(){
   errEl.textContent = '';
   el.textContent = 'Lädt…';
   try{
-    const json = await epCallOhneAktion({action:'meldungen_meine_liste', pass: currentAuthPass});
+    const json = await epCallOhneAktion(meldungMit({action:'meldungen_meine_liste', pass: currentAuthPass}));
     const liste = json.meldungen || [];
     if(!liste.length){
       el.innerHTML = '<p style="color:#7a7266;">Du hast noch keine Meldung mit deinem Namen gesendet.</p>';
@@ -6295,7 +6307,7 @@ async function renderMeineMeldungen(){
     ).join('');
     // gesehen: Markierung zurücksetzen (die "Neu"-Kennzeichen oben bleiben bis zum Schließen der Ansicht stehen)
     if(liste.some(m=>m.antwort_neu)){
-      epCallOhneAktion({action:'meldungen_meine_gelesen', pass: currentAuthPass}).then(aktualisiereMeldungNeuBadge).catch(()=>{});
+      epCallOhneAktion(meldungMit({action:'meldungen_meine_gelesen', pass: currentAuthPass})).then(aktualisiereMeldungNeuBadge).catch(()=>{});
     }
   }catch(e){
     el.textContent = '';
@@ -6307,7 +6319,7 @@ document.getElementById('meldungMeineListe').addEventListener('click', async (ev
   if(!b) return;
   if(!(await bestaetigen('Diese Meldung zurückziehen? Sie wird für die Leitung gelöscht.', {ok: 'Zurückziehen', abbrechen: 'Abbrechen', gefahr: true}))) return;
   try{
-    await epCallOhneAktion({action:'meldung_zurueckziehen', pass: currentAuthPass, id: b.dataset.meldungZurueck});
+    await epCallOhneAktion(meldungMit({action:'meldung_zurueckziehen', pass: currentAuthPass, id: b.dataset.meldungZurueck}));
     await renderMeineMeldungen();
   }catch(e){
     document.getElementById('meldungMeineError').textContent = 'Nicht zurückgezogen: ' + e.message;
@@ -6320,6 +6332,7 @@ function aktualisiereMeldungenBadge(){ return aktualisiereSicherheitsUebersicht(
 async function oeffneVwMeldungen(){
   document.getElementById('vwMenu').style.display = 'none';
   document.getElementById('vwMeldungenView').style.display = 'block';
+  document.getElementById('vwMeldungSelbstBtn').style.display = meldungAdminMoeglich() ? 'block' : 'none';
   await renderVwMeldungen();
 }
 async function renderVwMeldungen(){
@@ -6335,11 +6348,32 @@ async function renderVwMeldungen(){
     el.textContent = 'Fehler beim Laden: ' + e.message;
   }
 }
+// 3.2.0: Priorität (nur Leitung). Reihenfolge für die Sortierung: hoch, mittel, niedrig, nicht eingestuft.
+const MELDUNG_PRIO_TEXT = {hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig'};
+const MELDUNG_PRIO_RANG = {hoch: 0, mittel: 1, niedrig: 2};
+const MELDUNG_STATUS_RANG = {neu: 0, in_bearbeitung: 1, erledigt: 2};
+function meldungPrioBadge(p){
+  if(p === 'hoch') return '<span class="kd-badge kd-rot" title="Priorität">Priorität hoch</span>';
+  if(p === 'mittel') return '<span class="kd-badge kd-gelb" title="Priorität">Priorität mittel</span>';
+  if(p === 'niedrig') return '<span class="kd-badge" title="Priorität">Priorität niedrig</span>';
+  return '<span class="kd-badge" title="Priorität" style="opacity:0.7;">nicht eingestuft</span>';
+}
+function meldungenAdminSortieren(liste){
+  // stabil: innerhalb gleichen Status nach Priorität, sonst die Server-Reihenfolge (neueste zuerst)
+  return liste.map((m, i)=>({m, i})).sort((a, b)=>{
+    const s = (MELDUNG_STATUS_RANG[a.m.status] ?? 9) - (MELDUNG_STATUS_RANG[b.m.status] ?? 9);
+    if(s) return s;
+    const p = (MELDUNG_PRIO_RANG[a.m.prioritaet] ?? 3) - (MELDUNG_PRIO_RANG[b.m.prioritaet] ?? 3);
+    return p || (a.i - b.i);
+  }).map(x=>x.m);
+}
 function meldungenAdminZeichnen(){
   const el = document.getElementById('vwMeldungenInhalt');
   const f = document.getElementById('vwMeldungenFilter').value;
-  const liste = meldungenAdminCache.filter(m=>
-    f === 'alle' ? true : f === 'neu' ? m.status === 'neu' : f === 'erledigt' ? m.status === 'erledigt' : m.status !== 'erledigt');
+  const pf = document.getElementById('vwMeldungenPrioFilter').value;
+  const liste = meldungenAdminSortieren(meldungenAdminCache.filter(m=>
+    (f === 'alle' ? true : f === 'neu' ? m.status === 'neu' : f === 'erledigt' ? m.status === 'erledigt' : m.status !== 'erledigt') &&
+    (pf === '' ? true : pf === '__keine' ? !m.prioritaet : m.prioritaet === pf)));
   const neu = meldungenAdminCache.filter(m=>m.status === 'neu').length;
   document.getElementById('vwMeldungenStatus').textContent = meldungenAdminCache.length + ' Meldungen insgesamt, davon ' + neu + ' neu.';
   if(!liste.length){
@@ -6351,7 +6385,7 @@ function meldungenAdminZeichnen(){
     const von = m.anonym ? '<span class="kd-badge">anonym</span>' : '<span style="font-size:0.82rem;">von <strong>' + escapeHtml(m.verfasser || '') + '</strong></span>';
     return '<div class="card" style="margin-bottom:8px;">' +
       '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">' +
-      '<div><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + '</strong> ' + stBadge + '</div>' +
+      '<div><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + '</strong> ' + stBadge + ' ' + meldungPrioBadge(m.prioritaet) + '</div>' +
       '<div style="font-size:0.8rem; color:#7a7266;">' + escapeHtml(infothekDatum(m.datum)) + ' · ' + von + '</div></div>' +
       '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(m.text) + '</div>' +
       (m.notiz_intern ? '<div style="margin-top:6px; font-size:0.82rem; color:#7a7266;"><strong>Interne Notiz:</strong> <span style="white-space:pre-wrap;">' + escapeHtml(m.notiz_intern) + '</span></div>' : '') +
@@ -6382,6 +6416,11 @@ function meldungEditorOeffnen(m){
   Object.keys(MELDUNG_STATUS_TEXT).forEach(k=>{ const o = document.createElement('option'); o.value = k; o.textContent = MELDUNG_STATUS_TEXT[k]; status.appendChild(o); });
   status.value = m.status;
   feld('Status', status);
+  const prio = document.createElement('select');
+  prio.style.width = '100%';
+  [['', 'Nicht eingestuft'], ['hoch', 'Hoch'], ['mittel', 'Mittel'], ['niedrig', 'Niedrig']].forEach(([v, t])=>{ const o = document.createElement('option'); o.value = v; o.textContent = t; prio.appendChild(o); });
+  prio.value = m.prioritaet || '';
+  feld('Priorität (sieht nur die Leitung)', prio);
   const notiz = document.createElement('textarea');
   notiz.rows = 4; notiz.maxLength = 2000; notiz.style.cssText = 'width:100%; box-sizing:border-box;';
   notiz.value = m.notiz_intern || '';
@@ -6419,7 +6458,7 @@ function meldungEditorOeffnen(m){
     err.textContent = '';
     sp.disabled = true;
     try{
-      await epCallOhneAktion({action:'admin_meldung_bearbeiten', pass: currentAuthPass, id: m.id, status: status.value, notiz_intern: notiz.value, antwort: antwort ? antwort.value : ''});
+      await epCallOhneAktion({action:'admin_meldung_bearbeiten', pass: currentAuthPass, id: m.id, status: status.value, prioritaet: prio.value, notiz_intern: notiz.value, antwort: antwort ? antwort.value : ''});
       await renderVwMeldungen();
       aktualisiereMeldungenBadge();
     }catch(e){
@@ -6433,6 +6472,8 @@ function meldungEditorOeffnen(m){
 document.getElementById('vwKachelMeldungen').addEventListener('click', oeffneVwMeldungen);
 document.getElementById('vwMeldungenZurueckBtn').addEventListener('click', ()=>{ zeigeVwMenu(); });
 document.getElementById('vwMeldungenFilter').addEventListener('change', meldungenAdminZeichnen);
+document.getElementById('vwMeldungenPrioFilter').addEventListener('change', meldungenAdminZeichnen);
+document.getElementById('vwMeldungSelbstBtn').addEventListener('click', ()=>{ if(meldungAdminMoeglich()) zeigeMeldungScreen('admin'); });
 document.getElementById('vwMeldungenInhalt').addEventListener('click', async (ev)=>{
   const b = ev.target.closest('[data-mld]');
   if(!b) return;
@@ -6523,6 +6564,7 @@ async function aktualisiereSicherheitsUebersicht(){
       if(j.aelteste_neu) t += ', älteste vom ' + infothekDatum(j.aelteste_neu);
       teile.push(t);
     }
+    if(j.hoch_offen) teile.push(j.hoch_offen + (j.hoch_offen === 1 ? ' Meldung mit hoher Priorität offen' : ' Meldungen mit hoher Priorität offen'));
     if(j.massnahmen_ueberfaellig) teile.push(j.massnahmen_ueberfaellig + (j.massnahmen_ueberfaellig === 1 ? ' Maßnahme überfällig' : ' Maßnahmen überfällig'));
     if(j.fristen_ueberfaellig) teile.push(j.fristen_ueberfaellig + (j.fristen_ueberfaellig === 1 ? ' Frist überfällig' : ' Fristen überfällig'));
     if(j.fristen_bald) teile.push(j.fristen_bald + (j.fristen_bald === 1 ? ' Frist in den nächsten 7 Tagen' : ' Fristen in den nächsten 7 Tagen'));
@@ -6546,7 +6588,7 @@ async function aktualisiereSicherheitsUebersicht(){
       const z = document.createElement('div');
       z.style.cssText = 'margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;';
       const knopf = (text, fn)=>{ const k = document.createElement('button'); k.type = 'button'; k.className = 'btn ghost'; k.style.cssText = 'font-size:0.8rem; padding:4px 10px;'; k.textContent = text; k.addEventListener('click', fn); z.appendChild(k); };
-      if(j.neu_anzahl) knopf('Meldungen ansehen', async ()=>{ await zeigeVerwaltung(); await oeffneVwMeldungen(); });
+      if(j.neu_anzahl || j.hoch_offen) knopf('Meldungen ansehen', async ()=>{ await zeigeVerwaltung(); await oeffneVwMeldungen(); });
       if(j.fristen_ueberfaellig || j.fristen_bald) knopf('Fristen', async ()=>{ await zeigeVerwaltung(); document.getElementById('vwKachelFristen').click(); });
       if(j.massnahmen_ueberfaellig) knopf('Maßnahmenplan', async ()=>{ await zeigeVerwaltung(); await oeffneVwMassnahmen(); });
       if(j.risikoanalyse_faellig) knopf('Risikoanalyse', async ()=>{ await zeigeVerwaltung(); await oeffneVwRisiko(); });
@@ -22160,7 +22202,9 @@ const ANLEITUNG_DATEN = {
     <p>Bitte schreibe <strong>keine Namen</strong> von Kindern, Eltern oder Kolleg:innen und keine Telefonnummern oder E-Mail-Adressen. Die App warnt dich, wenn sie so etwas findet. Beschreibe die Situation, nicht die Person.</p>
     <p><strong>Wichtig:</strong> Eine Meldung ist kein Notruf und wird nicht sofort gelesen. Bei akuter Gefahr zuerst 112 oder 110, dann die Leitung anrufen. Bei Verdacht auf Gefährdung eines Kindes gelten die Abläufe unter „Sicherheit &amp; Notfall"; dokumentiert wird mit dem Dokumentationsbogen Kinderschutz, nicht hier.</p>` },
   verwaltung_meldungen: { titel: 'Verwaltung → Meldungen', modul: null, adminOnly: true, html: `
-    <p>Hier liest die Leitung die Meldungen der Teamenden. Alle Admins sehen alles. Das rote Zählerzeichen an der Kachel zeigt neue Meldungen.</p>
+    <p>Hier liest die Leitung die Meldungen der Teamenden und der Admins. Alle Admins sehen alles. Das rote Zählerzeichen an der Kachel zeigt neue Meldungen.</p>
+    <p><strong>Selbst melden (seit 3.2.0):</strong> Mit „📣 Selbst etwas melden" nutzt du als Admin dieselbe Maske wie die Teamenden, anonym oder mit Namen, mit „Meine Meldungen". Geht nur mit persönlichem Konto. Anonym heißt: Die App speichert keinen Absender. Bei nur vier Admins können die anderen aber oft ahnen, von wem eine Meldung kommt.</p>
+    <p><strong>Priorität (seit 3.2.0):</strong> Beim Bearbeiten stufst du eine Meldung als hoch, mittel oder niedrig ein; neue Meldungen sind „nicht eingestuft". Die Liste sortiert innerhalb des Status nach Priorität (hoch oben) und lässt sich danach filtern. Offene Meldungen mit hoher Priorität stehen im gelben Hinweisbanner. Teamende sehen die Priorität nie.</p>
     <p><strong>Anonyme Meldungen</strong> haben keinen Absender und keinen Rückkanal. Bitte nicht versuchen, ihn herauszufinden, und nichts weitergeben, was auf eine Person schließt. Beschlüsse gern im Team bekanntgeben (zum Beispiel unter Sicherheit &amp; Notfall), ohne auf die Meldung zu verweisen.</p>
     <p><strong>Bearbeiten</strong>: Status (neu, in Bearbeitung, erledigt), interne Notiz und, nur bei Meldungen mit Namen, eine Antwort an die Verfasserin oder den Verfasser. Änderungen und Löschen stehen im Protokoll (ohne Meldungstext), das Lesen nicht.</p>
     <p>Bei Verdacht auf Gefährdung eines Kindes: Ablauf unter „Sicherheit &amp; Notfall" und Dokumentationsbogen Kinderschutz. Die App ist keine Fallablage.</p>` },
