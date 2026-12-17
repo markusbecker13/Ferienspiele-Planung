@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90b';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90c';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -4038,7 +4038,7 @@ async function oaOeffneAnwesenheit(aktionId, panel){
     const j = await epCallOhneAktion({action:'admin_anwesenheit_lesen', pass: currentAuthPass, aktionId});
     const vorh = new Map((j.eintraege||[]).map(e=>[e.person_id, e.anwesend]));
     const kand = new Set([...(j.teamPersonIds||[]), ...vorh.keys()]);
-    panel._daten = {aktionId, vorh, kand, erfasst: !!j.aktion.anwesenheit_erfasst_am, alle:false};
+    panel._daten = {aktionId, vorh, kand, erfasst: !!j.aktion.anwesenheit_erfasst_am, alle:false, beschraenkt: !!j.beschraenkt};
     oaAnwZeichne(panel);
   }catch(e){ panel.innerHTML = '<div style="color:#b3261e;">' + escapeHtml(e.message) + '</div>'; }
 }
@@ -4050,6 +4050,7 @@ function oaAnwZeichne(panel){
     .sort((a,b)=>(a.nachname||'').localeCompare(b.nachname||'','de') || (a.vorname||'').localeCompare(b.vorname||'','de'));
   panel.innerHTML = '<div style="background:#faf6ee; border-radius:8px; padding:8px; margin-top:6px;">' +
     '<div class="dp-hint" style="margin-top:0;">Wer war dabei? Häkchen = anwesend. Ohne Häkchen gilt als abwesend und zählt für die Ampel.</div>' +
+    (d.beschraenkt ? '<div class="dp-hint oaAnwBeschrHinweis" style="margin-top:4px;">Diese Aktion ist nur für ausgewählte Personen. In der Liste stehen nur sie; alle anderen zählen für diesen Termin nicht, außer du hakst sie als anwesend an.</div>' : '') +
     '<input type="text" class="oaAnwSuche" placeholder="Person suchen…" style="width:100%; box-sizing:border-box;" autocomplete="off">' +
     '<div class="oaAnwListe" style="max-height:320px; overflow:auto; margin-top:6px;">' +
     personen.map(p=>{
@@ -4057,7 +4058,7 @@ function oaAnwZeichne(panel){
       const name = ((p.vorname||'')+' '+(p.nachname||'')).trim();
       return '<label class="oaAnwZeile" data-name="' + escapeHtml(name.toLowerCase()) + '" style="display:block; padding:4px 0;"><input type="checkbox" class="oaAnwCb" data-id="' + escapeHtml(p.id) + '"' + (an?' checked':'') + '> ' + escapeHtml(name) + '</label>';
     }).join('') + '</div>' +
-    '<label style="display:block; margin-top:6px; font-size:0.9rem;"><input type="checkbox" class="oaAnwAlle"' + (d.alle?' checked':'') + '> Alle Personen der Kartei anzeigen (sonst nur aktuelle Teamende)</label>' +
+    '<label style="display:block; margin-top:6px; font-size:0.9rem;"><input type="checkbox" class="oaAnwAlle"' + (d.alle?' checked':'') + '> Alle Personen der Kartei anzeigen (sonst nur ' + (d.beschraenkt ? 'die Ausgewählten' : 'aktuelle Teamende') + '; Weitere zählen nur mit Häkchen)</label>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><button class="btn ghost oaAnwAlleMark" type="button">Alle anhaken</button><button class="btn ghost oaAnwKeine" type="button">Keine</button></div>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><button class="btn oaAnwSave" type="button">Speichern</button><button class="btn ghost oaAnwAbbr" type="button">Schließen</button>' +
     (d.erfasst ? '<button class="btn ghost oaAnwReset" type="button">Anwesenheit zurücksetzen</button>' : '') + '</div></div>';
@@ -4136,7 +4137,8 @@ document.getElementById('vwOberaktionenInhalt').addEventListener('click', async 
     if(t.closest('.oaAnwAlleMark')){ panel.querySelectorAll('.oaAnwZeile').forEach(z=>{ if(z.style.display!=='none') z.querySelector('.oaAnwCb').checked = true; }); return; }
     if(t.closest('.oaAnwKeine')){ panel.querySelectorAll('.oaAnwCb').forEach(cb=>cb.checked=false); return; }
     if(t.closest('.oaAnwSave')){
-      const eintraege = [...panel.querySelectorAll('.oaAnwCb')].map(cb=>({personId: cb.dataset.id, anwesend: cb.checked}));
+      // 3.8.0: Gespeichert werden die Personen der Liste (auch ohne Häkchen = abwesend) und alle Angehakten; Weitere aus der Kartei ohne Häkchen nicht.
+      const eintraege = [...panel.querySelectorAll('.oaAnwCb')].filter(cb=>cb.checked || panel._daten.kand.has(cb.dataset.id)).map(cb=>({personId: cb.dataset.id, anwesend: cb.checked}));
       if(await rufe({action:'admin_anwesenheit_speichern', aktionId: panel._daten.aktionId, eintraege}, `Anwesenheit gespeichert (${eintraege.filter(e=>e.anwesend).length} von ${eintraege.length} anwesend).`)){
         const b = await epCallOhneAktion({action:'admin_aktionen_list', pass: currentAuthPass}); oaAktionen = b.aktionen||[]; await oaZeichneDetail();
       }
@@ -22617,6 +22619,7 @@ const ANLEITUNG_DATEN = {
   verwaltung_oberaktionen: { titel: 'Verwaltung → Oberaktionen', modul: null, adminOnly: true, html: `
     <p>Eine Oberaktion bündelt zusammenhängende Aktionen und Termine unter einem Thema (z.B. „Vorbereitung Ferienspiele 2027" mit den monatlichen Gruppentreffen). Anlegen, dann Aktionen zuordnen — oder in der Aktion unter „Aktion verwalten → Grunddaten → Oberaktion". Eine Aktion gehört zu höchstens einer Oberaktion. In der Aktionsliste stehen zugeordnete Aktionen als hervorgehobene, aufklappbare Karte „🗂 Name" mit Anzahl; Teamende sehen dieselbe Bündelung auf „Deine Aktionen". Die Rechte bleiben pro Aktion — eine Oberaktion gibt keine Zugriffsrechte.</p>
     <p><strong>Anwesenheit:</strong> bei einem Termin „Anwesenheit" anklicken, Anwesende abhaken, speichern (nicht angehakt = abwesend). <strong>Ampel:</strong> pro Oberaktion einstellbar nach Anzahl oder Prozent (Grün/Gelb/Rot) oder ausschaltbar; gezählt werden nur erfasste Termine, bei denen die Person auf der Liste stand. Die Ampel sehen nur Admins.</p>
+    <p><strong>Aktionen nur für ausgewählte Personen:</strong> In der Anwesenheitsliste stehen nur die Ausgewählten. Alle anderen zählen für diesen Termin nicht. War jemand trotzdem da, „Alle Personen der Kartei anzeigen“ anhaken und die Person als anwesend abhaken – sie zählt dann positiv. Wird jemand aus der Auswahl genommen, fällt seine Fehlzeit bei diesem Termin weg (seit 3.8.0).</p>
     <p><strong>Wichtig:</strong> Mit dem Abschluss einer Oberaktion werden alle Anwesenheitsdaten und die Ampel unwiderruflich gelöscht (Aktionen und Termine bleiben). Dasselbe gilt, wenn eine Aktion aus der Oberaktion gelöst oder die Oberaktion gelöscht wird.</p>` },
 
   verwaltung_konten: { titel: 'Verwaltung → Mein Konto & Admin-Konten', modul: null, adminOnly: true, html: `
