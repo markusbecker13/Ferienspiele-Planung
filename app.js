@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zy';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-8zz';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -2640,66 +2640,17 @@ async function zeigeTeamAktionsUebersicht(ansicht){
       offenEl.innerHTML = '';
       const offZiel = teamOberGruppen(offeneOhneFreigeschaltete, offenEl);
       offeneOhneFreigeschaltete.forEach(a=>{
-        const box = document.createElement('div');
-        box.style.marginBottom = '10px';
-        box.style.paddingBottom = '10px';
-        box.style.borderBottom = '1px solid #e5ddd0';
-        const zeile = document.createElement('div');
-        zeile.style.display = 'flex';
-        zeile.style.alignItems = 'center';
-        zeile.style.gap = '6px';
-        const label = document.createElement('span');
-        label.style.flex = '1';
-        label.textContent = `${a.name} (${TYP_LABEL[a.typ]||a.typ})${a.ort ? ' · 📍 ' + a.ort : ''}`;
-        zeile.appendChild(label);
-        // Personalbedarf-Anzeige: rein informativ, blockiert die
-        // Interesse-Anmeldung bewusst nicht (Admin entscheidet weiter frei,
-        // z.B. für eine Warteliste oder falls doch mehr gebraucht wird).
-        if(a.benoetigte_personal !== null && a.benoetigte_personal !== undefined){
-          const bedarfSpan = document.createElement('span');
-          bedarfSpan.style.fontSize = '0.85em';
-          bedarfSpan.style.marginRight = '6px';
-          bedarfSpan.style.whiteSpace = 'nowrap';
-          const voll = a.freigeschaltete_anzahl >= a.benoetigte_personal;
-          bedarfSpan.textContent = voll ? '🔴 Voll' : `${a.freigeschaltete_anzahl}/${a.benoetigte_personal}`;
-          bedarfSpan.style.color = voll ? 'var(--awo-red)' : '#7a7266';
-          bedarfSpan.style.fontWeight = voll ? '600' : 'normal';
-          zeile.appendChild(bedarfSpan);
-        }
         const status = statusMap[a.id];
-        const btn = document.createElement('button');
-        btn.className = 'btn ghost';
-        if(status === 'interessiert'){
-          btn.textContent = 'Interesse angemeldet ✓ (zurückziehen)';
-          btn.addEventListener('click', async ()=>{
-            try{
+        const box = teamOffeneAktionBox(a, status, async ()=>{
+          try{
+            if(status === 'interessiert'){
               await epCallOhneAktion({action:'team_interesse_zurueckziehen', pass: currentAuthPass, personId: teamPersonId, aktionId: a.id});
-              zeigeTeamAktionsUebersicht('offen');
-            }catch(e){ errEl.textContent = 'Fehler: '+e.message; }
-          });
-        } else {
-          btn.textContent = 'Interesse anmelden';
-          btn.addEventListener('click', async ()=>{
-            try{
+            } else {
               await epCallOhneAktion({action:'team_interesse_anmelden', pass: currentAuthPass, personId: teamPersonId, aktionId: a.id});
-              zeigeTeamAktionsUebersicht('offen');
-            }catch(e){ errEl.textContent = 'Fehler: '+e.message; }
-          });
-        }
-        zeile.appendChild(btn);
-        box.appendChild(zeile);
-        // Vom Admin hinterlegte Info anzeigen, falls vorhanden — bewusst
-        // schon VOR der Interesse-Anmeldung sichtbar (z.B. Zeitraum, Ort,
-        // was mitzubringen ist), damit Teamende informiert entscheiden können.
-        if(a.info_fuer_interesse){
-          const info = document.createElement('p');
-          info.style.margin = '4px 0 0 0';
-          info.style.fontSize = '0.9em';
-          info.style.color = '#5a5346';
-          info.style.whiteSpace = 'pre-wrap';
-          info.textContent = a.info_fuer_interesse;
-          box.appendChild(info);
-        }
+            }
+            zeigeTeamAktionsUebersicht('offen');
+          }catch(e){ errEl.textContent = 'Fehler: '+e.message; }
+        });
         offZiel(a).appendChild(box);
       });
     }
@@ -5860,6 +5811,26 @@ async function zeigeInfothek(ziel){
   document.getElementById('infothekError').textContent = '';
   await renderInfothek();
 }
+// 3.6.0: eine Seite so, wie Teamende sie sehen. Gemeinsamer Baustein für die Team-Ansicht und die Vorschau der Leitung.
+function infothekKatUeberschriftHtml(kategorie){
+  return '<h3 style="margin:16px 0 6px; font-size:0.95rem; color:#7a7266;">' + escapeHtml(infothekKatLabel(kategorie)) + '</h3>';
+}
+function infothekSeiteHtml(s, o){
+  const notfall = s.kategorie === 'notfall';
+  let fuss = '<div style="margin-top:10px; font-size:0.78rem; color:#7a7266;">Stand ' + escapeHtml(infothekDatum(s.aktualisiert_am)) + ' · Fassung ' + escapeHtml(String(s.version)) + '</div>';
+  if(s.pflicht && o.kannBestaetigen){
+    fuss += s.bestaetigt
+      ? '<div style="margin-top:8px; color:#4C7A4C; font-weight:600;">✓ Zur Kenntnis genommen</div>'
+      : '<button class="btn" type="button" data-infothek-bestaetigen="1" data-seite="' + escapeHtml(s.id) + '" data-version="' + escapeHtml(String(s.version)) + '" style="margin-top:8px; width:100%;">Zur Kenntnis genommen</button>';
+  }else if(s.pflicht && o.offline){
+    fuss += '<div style="margin-top:8px; font-size:0.85rem; color:#b45309;">Bestätigen kannst du wieder mit Verbindung.</div>';
+  }
+  const kopf = (s.pflicht && o.kannBestaetigen && !s.bestaetigt) ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.72rem; font-weight:700; vertical-align:middle;">bitte bestätigen</span>' : '';
+  return '<details data-id="' + escapeHtml(s.id) + '" ' + (o.istOffen ? 'open ' : '') +
+    'style="border:1px solid ' + (notfall ? '#b42318' : '#e5ddd0') + '; border-radius:10px; padding:2px 12px; margin:0 0 8px 0; background:' + (notfall ? '#fdf1f2' : '#fff') + ';">' +
+    '<summary style="cursor:pointer; font-weight:600; padding:10px 0;">' + escapeHtml(s.titel) + kopf + '</summary>' +
+    '<div style="white-space:pre-wrap; line-height:1.5; font-size:0.95rem;">' + infothekTextHtml(s.inhalt) + '</div>' + fuss + '<div style="height:10px;"></div></details>';
+}
 async function renderInfothek(){
   const liste = document.getElementById('infothekListe');
   const errEl = document.getElementById('infothekError');
@@ -5904,24 +5875,12 @@ async function renderInfothek(){
   let letzteKat = null;
   seiten.forEach(s=>{
     if(s.kategorie !== letzteKat){
-      html += '<h3 style="margin:16px 0 6px; font-size:0.95rem; color:#7a7266;">' + escapeHtml(infothekKatLabel(s.kategorie)) + '</h3>';
+      html += infothekKatUeberschriftHtml(s.kategorie);
       letzteKat = s.kategorie;
     }
     const notfall = s.kategorie === 'notfall';
     const istOffen = offeneIds.has(s.id) || (notfall && offeneIds.size === 0 && !liste.dataset.geladen);
-    let fuss = '<div style="margin-top:10px; font-size:0.78rem; color:#7a7266;">Stand ' + escapeHtml(infothekDatum(s.aktualisiert_am)) + ' · Fassung ' + escapeHtml(String(s.version)) + '</div>';
-    if(s.pflicht && kannBestaetigen){
-      fuss += s.bestaetigt
-        ? '<div style="margin-top:8px; color:#4C7A4C; font-weight:600;">✓ Zur Kenntnis genommen</div>'
-        : '<button class="btn" type="button" data-infothek-bestaetigen="1" data-seite="' + escapeHtml(s.id) + '" data-version="' + escapeHtml(String(s.version)) + '" style="margin-top:8px; width:100%;">Zur Kenntnis genommen</button>';
-    }else if(s.pflicht && r.offline){
-      fuss += '<div style="margin-top:8px; font-size:0.85rem; color:#b45309;">Bestätigen kannst du wieder mit Verbindung.</div>';
-    }
-    const kopf = (s.pflicht && kannBestaetigen && !s.bestaetigt) ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.72rem; font-weight:700; vertical-align:middle;">bitte bestätigen</span>' : '';
-    html += '<details data-id="' + escapeHtml(s.id) + '" ' + (istOffen ? 'open ' : '') +
-      'style="border:1px solid ' + (notfall ? '#b42318' : '#e5ddd0') + '; border-radius:10px; padding:2px 12px; margin:0 0 8px 0; background:' + (notfall ? '#fdf1f2' : '#fff') + ';">' +
-      '<summary style="cursor:pointer; font-weight:600; padding:10px 0;">' + escapeHtml(s.titel) + kopf + '</summary>' +
-      '<div style="white-space:pre-wrap; line-height:1.5; font-size:0.95rem;">' + infothekTextHtml(s.inhalt) + '</div>' + fuss + '<div style="height:10px;"></div></details>';
+    html += infothekSeiteHtml(s, {istOffen, kannBestaetigen, offline: r.offline});
   });
   liste.innerHTML = html;
   liste.dataset.geladen = '1';
@@ -6008,6 +5967,144 @@ document.getElementById('notfallOfflineBtnLock').addEventListener('click', ()=>z
 document.getElementById('notfallOfflineBtnTeamId').addEventListener('click', ()=>zeigeNotfallOffline('teamId'));
 window.addEventListener('online', function(){ notfallNetzFehler = false; notfallOfflineKnoepfeAktualisieren(); });
 window.addEventListener('offline', notfallOfflineKnoepfeAktualisieren);
+
+// ================================================================
+// 3.6.0: VORSCHAU „So sieht es das Team“
+// Zeigt den gerade bearbeiteten Inhalt mit denselben Bausteinen wie die Team-Ansicht,
+// auch ungespeichert. Kein Serveraufruf, nichts wird gespeichert oder gesendet.
+// Knöpfe und Links in der Vorschau sind Attrappen (kein Anruf, kein Klick).
+// ================================================================
+let tvVorherFokus = null;
+function teamVorschauKnopf(id){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn ghost'; b.id = id;
+  b.style.cssText = 'width:100%; margin:8px 0 4px 0;';
+  b.textContent = '👁 Vorschau für das Team';
+  return b;
+}
+function teamVorschauTaste(ev){
+  if(ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); teamVorschauSchliessen(); }
+}
+function teamVorschauSchliessen(){
+  const ov = document.getElementById('tvOverlay');
+  if(ov) ov.remove();
+  document.removeEventListener('keydown', teamVorschauTaste, true);
+  const f = tvVorherFokus;
+  tvVorherFokus = null;
+  if(f && typeof f.focus === 'function'){ try{ f.focus(); }catch(e){} }
+}
+// o: {titel, inhalt (HTML-Text aus escapenden Bausteinen oder ein Element), hinweise: [Text], wer: 'das Team'}
+function teamVorschauOeffnen(o){
+  const alt = document.getElementById('tvOverlay');
+  if(alt) alt.remove();
+  if(!tvVorherFokus) tvVorherFokus = document.activeElement;
+  const ov = document.createElement('div');
+  ov.id = 'tvOverlay';
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.setAttribute('aria-labelledby', 'tvTitel');
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg';
+  const kopf = document.createElement('div');
+  kopf.className = 'tv-kopf';
+  const h = document.createElement('h3');
+  h.id = 'tvTitel';
+  h.textContent = '👁 Vorschau – so sieht es ' + (o.wer || 'das Team') + ' (nicht gespeichert)';
+  const x = document.createElement('button');
+  x.type = 'button'; x.className = 'tv-x'; x.id = 'tvSchliessenX'; x.setAttribute('aria-label', 'Vorschau schließen'); x.textContent = '✕';
+  kopf.appendChild(h); kopf.appendChild(x);
+  dlg.appendChild(kopf);
+  if(o.titel){
+    const w = document.createElement('p');
+    w.className = 'tv-was';
+    w.textContent = o.titel;
+    dlg.appendChild(w);
+  }
+  if(o.hinweise && o.hinweise.length){
+    const ul = document.createElement('ul');
+    ul.className = 'tv-hinweise';
+    o.hinweise.forEach(t=>{ const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    dlg.appendChild(ul);
+  }
+  const rahmen = document.createElement('div');
+  rahmen.className = 'tv-rahmen';
+  rahmen.id = 'tvInhalt';
+  if(typeof o.inhalt === 'string') rahmen.innerHTML = o.inhalt;
+  else if(o.inhalt) rahmen.appendChild(o.inhalt);
+  // Attrappen: nichts in der Vorschau löst etwas aus
+  rahmen.querySelectorAll('button, input, select, textarea').forEach(el=>{
+    el.disabled = true;
+    el.tabIndex = -1;
+    Array.prototype.slice.call(el.attributes).forEach(at=>{ if(at.name.indexOf('data-') === 0) el.removeAttribute(at.name); });
+  });
+  rahmen.querySelectorAll('[role="alert"]').forEach(el=>el.removeAttribute('role'));
+  rahmen.addEventListener('click', ev=>{ if(ev.target.closest('a')) ev.preventDefault(); });
+  dlg.appendChild(rahmen);
+  const fuss = document.createElement('div');
+  fuss.className = 'tv-fuss';
+  const zu = document.createElement('button');
+  zu.type = 'button'; zu.className = 'btn'; zu.id = 'tvSchliessenBtn'; zu.textContent = 'Schließen';
+  fuss.appendChild(zu);
+  dlg.appendChild(fuss);
+  ov.appendChild(dlg);
+  x.addEventListener('click', teamVorschauSchliessen);
+  zu.addEventListener('click', teamVorschauSchliessen);
+  ov.addEventListener('click', ev=>{ if(ev.target === ov) teamVorschauSchliessen(); });
+  document.addEventListener('keydown', teamVorschauTaste, true);
+  document.body.appendChild(ov);
+  x.focus();
+}
+
+// 3.6.0: eine Aktion in "Weitere Aktionen" (Team-Ansicht und Vorschau der Leitung).
+// beiKlick: Funktion für "Interesse anmelden"/"zurückziehen"; null = kein Klick (Vorschau).
+function teamOffeneAktionBox(a, status, beiKlick){
+  const TEAM_TYP_LABEL = {ferienfreizeit:'Ferienfreizeit', tagesausflug:'Tagesausflug', wochenendfahrt:'Wochenendfahrt', gruppenstunde:'Gruppenstunde'};
+  const box = document.createElement('div');
+  box.style.marginBottom = '10px';
+  box.style.paddingBottom = '10px';
+  box.style.borderBottom = '1px solid #e5ddd0';
+  const zeile = document.createElement('div');
+  zeile.style.display = 'flex';
+  zeile.style.alignItems = 'center';
+  zeile.style.gap = '6px';
+  const label = document.createElement('span');
+  label.style.flex = '1';
+  label.textContent = `${a.name} (${TEAM_TYP_LABEL[a.typ]||a.typ})${a.ort ? ' · 📍 ' + a.ort : ''}`;
+  zeile.appendChild(label);
+  // Personalbedarf-Anzeige: rein informativ, blockiert die
+  // Interesse-Anmeldung bewusst nicht (Admin entscheidet weiter frei,
+  // z.B. für eine Warteliste oder falls doch mehr gebraucht wird).
+  if(a.benoetigte_personal !== null && a.benoetigte_personal !== undefined){
+    const bedarfSpan = document.createElement('span');
+    bedarfSpan.style.fontSize = '0.85em';
+    bedarfSpan.style.marginRight = '6px';
+    bedarfSpan.style.whiteSpace = 'nowrap';
+    const voll = a.freigeschaltete_anzahl >= a.benoetigte_personal;
+    bedarfSpan.textContent = voll ? '🔴 Voll' : `${a.freigeschaltete_anzahl}/${a.benoetigte_personal}`;
+    bedarfSpan.style.color = voll ? 'var(--awo-red)' : '#7a7266';
+    bedarfSpan.style.fontWeight = voll ? '600' : 'normal';
+    zeile.appendChild(bedarfSpan);
+  }
+  const btn = document.createElement('button');
+  btn.className = 'btn ghost';
+  btn.textContent = status === 'interessiert' ? 'Interesse angemeldet ✓ (zurückziehen)' : 'Interesse anmelden';
+  if(beiKlick) btn.addEventListener('click', beiKlick);
+  zeile.appendChild(btn);
+  box.appendChild(zeile);
+  // Vom Admin hinterlegte Info anzeigen, falls vorhanden — bewusst
+  // schon VOR der Interesse-Anmeldung sichtbar (z.B. Zeitraum, Ort,
+  // was mitzubringen ist), damit Teamende informiert entscheiden können.
+  if(a.info_fuer_interesse){
+    const info = document.createElement('p');
+    info.style.margin = '4px 0 0 0';
+    info.style.fontSize = '0.9em';
+    info.style.color = '#5a5346';
+    info.style.whiteSpace = 'pre-wrap';
+    info.textContent = a.info_fuer_interesse;
+    box.appendChild(info);
+  }
+  return box;
+}
 
 // ---------- Leitung: Verwaltung → Sicherheit & Notfall ----------
 async function oeffneVwInfothek(){
@@ -6103,6 +6200,21 @@ function infothekEditorOeffnen(seite){
   hinweis.style.cssText = 'font-size:0.8rem; color:#7a7266; margin:8px 0;';
   hinweis.textContent = 'Keine Namen von Kindern oder Teamenden eintragen. Telefonnummern nur, wenn sie dienstlich sind oder die Person zugestimmt hat. Ändert sich Titel oder Text einer Seite, wird die Bestätigung für alle erneut fällig.';
   karte.appendChild(hinweis);
+  // 3.6.0: Vorschau mit dem aktuellen Formularinhalt (auch ungespeichert), ohne Serveraufruf
+  const vorschau = teamVorschauKnopf('ithVorschauBtn');
+  karte.appendChild(vorschau);
+  vorschau.addEventListener('click', ()=>{
+    const t = titel.value.trim();
+    const inh = text.value.replace(/\r\n/g, '\n').trim();
+    const geaendert = !seite || seite.titel !== t || seite.inhalt !== inh;
+    const s = {id: 'vorschau', kategorie: kat.value, titel: t || '(noch ohne Titel)', inhalt: inh, pflicht: pfl.checked, bestaetigt: false,
+      version: seite ? (geaendert ? seite.version + 1 : seite.version) : 1, aktualisiert_am: new Date().toISOString()};
+    const hinweise = [];
+    if(!seite || seite.status !== 'freigegeben') hinweise.push('Diese Seite ist ein Entwurf. Das Team sieht sie erst, wenn du sie freigibst.');
+    if(seite && seite.status === 'freigegeben' && seite.pflicht && geaendert) hinweise.push('Nach dem Speichern gilt eine neue Fassung: Alle Teamenden müssen die Seite erneut bestätigen.');
+    if(s.pflicht) hinweise.push('Der Knopf „Zur Kenntnis genommen“ ist hier nur eine Attrappe.');
+    teamVorschauOeffnen({titel: 'Sicherheit & Notfall: ' + s.titel, inhalt: infothekKatUeberschriftHtml(s.kategorie) + infothekSeiteHtml(s, {istOffen: true, kannBestaetigen: true, offline: false}), hinweise});
+  });
   const err = document.createElement('div');
   err.className = 'err'; err.setAttribute('role', 'alert');
   karte.appendChild(err);
@@ -6322,6 +6434,15 @@ async function aktualisiereMeldungNeuBadge(){
     if(n > 0){ el.textContent = n === 1 ? 'Neue Antwort' : n + ' neue Antworten'; el.style.display = 'inline-block'; }
   }catch(e){ /* nicht kritisch, z.B. ohne Verbindung: keine Markierung */ }
 }
+// 3.6.0: eine Meldung unter "Meine Meldungen" (Team-Ansicht und Vorschau der Leitung)
+function meineMeldungKarteHtml(m){
+  return '<div class="card" style="margin-bottom:8px;' + (m.antwort_neu ? ' border-color:#b42318;' : '') + '">' +
+    '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + (m.antwort_neu ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.7rem; font-weight:700;">Neue Antwort</span>' : '') + '</strong>' +
+    '<span style="font-size:0.8rem; color:#7a7266;">' + escapeHtml(infothekDatum(m.datum)) + ' · ' + escapeHtml(MELDUNG_STATUS_TEXT[m.status] || m.status) + '</span></div>' +
+    '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(m.text) + '</div>' +
+    (m.antwort ? '<div style="margin-top:8px; padding:8px 10px; background:#eef6ee; border-radius:8px; font-size:0.9rem;"><strong>Antwort der Leitung:</strong><br><span style="white-space:pre-wrap;">' + escapeHtml(m.antwort) + '</span></div>' : '') +
+    '<button class="btn ghost" type="button" data-meldung-zurueck="' + escapeHtml(m.id) + '" style="margin-top:8px; font-size:0.78rem; padding:3px 10px;">Zurückziehen (löschen)</button></div>';
+}
 async function renderMeineMeldungen(){
   const el = document.getElementById('meldungMeineListe');
   const errEl = document.getElementById('meldungMeineError');
@@ -6334,14 +6455,7 @@ async function renderMeineMeldungen(){
       el.innerHTML = '<p style="color:#7a7266;">Du hast noch keine Meldung mit deinem Namen gesendet.</p>';
       return;
     }
-    el.innerHTML = liste.map(m=>
-      '<div class="card" style="margin-bottom:8px;' + (m.antwort_neu ? ' border-color:#b42318;' : '') + '">' +
-      '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + (m.antwort_neu ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.7rem; font-weight:700;">Neue Antwort</span>' : '') + '</strong>' +
-      '<span style="font-size:0.8rem; color:#7a7266;">' + escapeHtml(infothekDatum(m.datum)) + ' · ' + escapeHtml(MELDUNG_STATUS_TEXT[m.status] || m.status) + '</span></div>' +
-      '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(m.text) + '</div>' +
-      (m.antwort ? '<div style="margin-top:8px; padding:8px 10px; background:#eef6ee; border-radius:8px; font-size:0.9rem;"><strong>Antwort der Leitung:</strong><br><span style="white-space:pre-wrap;">' + escapeHtml(m.antwort) + '</span></div>' : '') +
-      '<button class="btn ghost" type="button" data-meldung-zurueck="' + escapeHtml(m.id) + '" style="margin-top:8px; font-size:0.78rem; padding:3px 10px;">Zurückziehen (löschen)</button></div>'
-    ).join('');
+    el.innerHTML = liste.map(meineMeldungKarteHtml).join('');
     // gesehen: Markierung zurücksetzen (die "Neu"-Kennzeichen oben bleiben bis zum Schließen der Ansicht stehen)
     if(liste.some(m=>m.antwort_neu)){
       epCallOhneAktion(meldungMit({action:'meldungen_meine_gelesen', pass: currentAuthPass})).then(aktualisiereMeldungNeuBadge).catch(()=>{});
@@ -6468,6 +6582,17 @@ function meldungEditorOeffnen(m){
     antwort.rows = 4; antwort.maxLength = 2000; antwort.style.cssText = 'width:100%; box-sizing:border-box;';
     antwort.value = m.antwort || '';
     feld('Antwort an ' + (m.verfasser || 'die Verfasserin / den Verfasser') + ' (sieht nur diese Person)', antwort);
+    const mldVorschau = teamVorschauKnopf('mldVorschauBtn');
+    karte.appendChild(mldVorschau);
+    mldVorschau.addEventListener('click', ()=>{
+      const neu = antwort.value.trim();
+      const neuMarke = neu !== '' && neu !== String(m.antwort || '');
+      const hinweise = ['So sieht die Person die Meldung unter „Meine Meldungen“. Priorität und interne Notiz sieht sie nie.'];
+      if(neuMarke) hinweise.push('Nach dem Speichern bekommt die Person die Markierung „Neue Antwort“ und einen Hinweis aufs Handy (ohne den Text).');
+      if(!neu) hinweise.push('Ohne Antwort sieht die Person nur den Status.');
+      teamVorschauOeffnen({titel: 'Antwort auf Meldung', wer: 'die Person', hinweise,
+        inhalt: meineMeldungKarteHtml({id: 'vorschau', kategorie: m.kategorie, datum: m.datum, status: status.value, text: m.text, antwort: neu || null, antwort_neu: neuMarke})});
+    });
   }else{
     const h = document.createElement('p');
     h.style.cssText = 'font-size:0.82rem; color:#7a7266; margin:10px 0 0 0;';
@@ -6538,6 +6663,11 @@ let massnahmeVorgabeMeldung = null;   // wird gesetzt, wenn aus einer Meldung he
 function krisenBannerSetzen(elId, krise, offlineStand){
   const el = document.getElementById(elId);
   if(!el) return;
+  krisenBannerFuellen(el, krise, offlineStand);
+}
+// 3.6.0: gemeinsamer Baustein für das Team-Banner und die Vorschau der Leitung
+const KRISEN_BANNER_STIL = 'background:#b42318; color:#fff; border-radius:10px; padding:10px 12px; margin:0 0 12px 0; text-align:left; font-size:0.92rem;';
+function krisenBannerFuellen(el, krise, offlineStand){
   if(!krise || !krise.aktiv || !krise.text){ el.style.display = 'none'; el.textContent = ''; return; }
   el.textContent = '';
   const k = document.createElement('strong');
@@ -6552,6 +6682,23 @@ function krisenBannerSetzen(elId, krise, offlineStand){
   }
   el.style.display = 'block';
 }
+// 3.6.0: Bausteine für "Das haben wir verbessert" (Team-Ansicht und Vorschau der Leitung)
+function massnahmenTeamUeberschrift(){
+  const h = document.createElement('h3');
+  h.style.cssText = 'margin:0 0 6px; font-size:0.95rem; color:#7a7266;';
+  h.textContent = '🛠️ Das haben wir verbessert';
+  return h;
+}
+function massnahmeTeamKarte(m){
+  const d = document.createElement('div');
+  d.style.cssText = 'border:1px solid #e5ddd0; border-radius:10px; padding:8px 12px; margin:0 0 8px 0; background:#fff; white-space:pre-wrap; font-size:0.92rem;';
+  const st = document.createElement('span');
+  st.style.cssText = 'font-size:0.75rem; font-weight:700; margin-right:6px; color:' + (m.status === 'erledigt' ? '#4C7A4C' : '#b45309') + ';';
+  st.textContent = m.status === 'erledigt' ? '✓ erledigt' : '⏳ in Arbeit';
+  d.appendChild(st);
+  d.appendChild(document.createTextNode(m.team_text));
+  return d;
+}
 // "Das haben wir verbessert": Rückmeldungen der Leitung, ohne Bezug zu einzelnen Meldungen.
 async function renderInfothekMassnahmen(offline){
   const el = document.getElementById('infothekMassnahmen');
@@ -6562,20 +6709,8 @@ async function renderInfothekMassnahmen(offline){
     const j = await epCallOhneAktion({action:'massnahmen_team_liste', pass: currentAuthPass});
     const liste = j.massnahmen || [];
     if(!liste.length) return;
-    const h = document.createElement('h3');
-    h.style.cssText = 'margin:0 0 6px; font-size:0.95rem; color:#7a7266;';
-    h.textContent = '🛠️ Das haben wir verbessert';
-    el.appendChild(h);
-    liste.forEach(m=>{
-      const d = document.createElement('div');
-      d.style.cssText = 'border:1px solid #e5ddd0; border-radius:10px; padding:8px 12px; margin:0 0 8px 0; background:#fff; white-space:pre-wrap; font-size:0.92rem;';
-      const st = document.createElement('span');
-      st.style.cssText = 'font-size:0.75rem; font-weight:700; margin-right:6px; color:' + (m.status === 'erledigt' ? '#4C7A4C' : '#b45309') + ';';
-      st.textContent = m.status === 'erledigt' ? '✓ erledigt' : '⏳ in Arbeit';
-      d.appendChild(st);
-      d.appendChild(document.createTextNode(m.team_text));
-      el.appendChild(d);
-    });
+    el.appendChild(massnahmenTeamUeberschrift());
+    liste.forEach(m=>{ el.appendChild(massnahmeTeamKarte(m)); });
     el.style.display = 'block';
   }catch(e){ /* nicht kritisch: dann eben ohne diesen Block */ }
 }
@@ -6672,6 +6807,19 @@ async function krisenmodusSetzen(aktiv){
   }catch(e){ err.textContent = 'Nicht gespeichert: ' + e.message; }
 }
 document.getElementById('vwKrisenAnBtn').addEventListener('click', ()=>krisenmodusSetzen(true));
+document.getElementById('vwKrisenVorschauBtn').addEventListener('click', ()=>{
+  const text = document.getElementById('vwKrisenText').value.trim();
+  const hinweise = ['So erscheint das Banner bei den Teamenden oben auf der Startseite und unter „Sicherheit & Notfall“. Sichtbar wird es erst mit „Einschalten / Text aktualisieren“.'];
+  const el = document.createElement('div');
+  el.style.cssText = KRISEN_BANNER_STIL;
+  if(text){
+    krisenBannerFuellen(el, {aktiv: true, text}, null);
+  }else{
+    hinweise.push('Noch kein Kurztext eingetragen. Ohne Text gibt es kein Banner, Einschalten geht dann nicht.');
+    el.style.display = 'none';
+  }
+  teamVorschauOeffnen({titel: 'Krisenmodus-Banner', inhalt: el, hinweise});
+});
 document.getElementById('vwKrisenAusBtn').addEventListener('click', ()=>krisenmodusSetzen(false));
 
 // ---------- Leitung: Maßnahmenplan ----------
@@ -6789,6 +6937,19 @@ async function massnahmeEditorOeffnen(m, vorgabe){
   teamText.value = m ? (m.team_text || '') : '';
   teamText.placeholder = 'Kurz und ohne Bezug zu einer einzelnen Meldung, z. B. „Das Tor am Hof wurde repariert."';
   karte.appendChild(teamText);
+  const mnVorschau = teamVorschauKnopf('mnVorschauBtn');
+  karte.appendChild(mnVorschau);
+  mnVorschau.addEventListener('click', ()=>{
+    const tt = teamText.value.trim();
+    const hinweise = [];
+    if(!teamCb.checked) hinweise.push('Der Haken „Als Rückmeldung ans Team zeigen“ ist aus. Das Team sieht diese Maßnahme dann nicht.');
+    hinweise.push('Das Team sieht nur diesen Text und „✓ erledigt“ (bei Status Erledigt) oder „⏳ in Arbeit“ (sonst), nichts aus Titel, Beschreibung oder Meldung.');
+    const w = document.createElement('div');
+    w.appendChild(massnahmenTeamUeberschrift());
+    if(tt) w.appendChild(massnahmeTeamKarte({status: status.value, team_text: tt}));
+    else hinweise.push('Noch kein Text für das Team eingetragen.');
+    teamVorschauOeffnen({titel: '„Das haben wir verbessert“', inhalt: w, hinweise});
+  });
   const err = document.createElement('div');
   err.className = 'err'; err.setAttribute('role', 'alert');
   karte.appendChild(err);
@@ -10483,6 +10644,20 @@ document.getElementById('avDashboardKachelnSpeichernBtn').addEventListener('clic
     document.getElementById('avError').style.color = '';
     document.getElementById('avError').textContent = 'Fehler beim Speichern: '+e.message;
   }
+});
+document.getElementById('avInfoVorschauBtn').addEventListener('click', ()=>{
+  const a0 = avAktuelleAktion;
+  if(!a0) return;
+  const info = document.getElementById('avInfoText').value.trim();
+  const hinweise = ['So steht die Aktion bei den Teamenden unter „🙋 Weitere Aktionen“. Wer für die Aktion schon freigeschaltet ist, sieht sie dort nicht mehr (und damit auch die Info nicht).'];
+  if(a0.status === 'abgeschlossen') hinweise.push('Die Aktion ist abgeschlossen. Das Team sieht nur aktive Aktionen.');
+  if(!document.getElementById('avSichtbarCheckbox').checked) hinweise.push('„Für Teamende zur Interesse-Anmeldung sichtbar“ ist aus. Das Team sieht die Aktion zurzeit nicht.');
+  else if(a0.sichtbar_beschraenkt) hinweise.push('Die Aktion ist nur für ausgewählte Teamende sichtbar.');
+  if(a0.benoetigte_personal !== null && a0.benoetigte_personal !== undefined) hinweise.push('Beim Team steht zusätzlich der Personalbedarf (z. B. 3/' + a0.benoetigte_personal + ' oder „🔴 Voll“). Die Vorschau lässt die Zahl weg.');
+  if(!info) hinweise.push('Noch keine Info eingetragen. Das Team sieht dann nur Name, Art und Ort.');
+  if(!document.getElementById('avEmailText').value.trim() && info) hinweise.push('Es gibt keinen eigenen E-Mail-Text: Die Mail „Neue Aktion“ nutzt diese Info.');
+  const box = teamOffeneAktionBox({name: a0.name, typ: a0.typ, ort: a0.ort, benoetigte_personal: null, info_fuer_interesse: info || null}, '', null);
+  teamVorschauOeffnen({titel: 'Info für Teamende: ' + a0.name, inhalt: box, hinweise});
 });
 document.getElementById('avInfoSpeichernBtn').addEventListener('click', async ()=>{
   if(!avAktuelleAktion) return;
@@ -22386,6 +22561,7 @@ const ANLEITUNG_DATEN = {
     <p><strong>Priorität (seit 3.2.0):</strong> Beim Bearbeiten stufst du eine Meldung als hoch, mittel oder niedrig ein; neue Meldungen sind „nicht eingestuft". Die Liste sortiert innerhalb des Status nach Priorität (hoch oben) und lässt sich danach filtern. Offene Meldungen mit hoher Priorität stehen im gelben Hinweisbanner. Teamende sehen die Priorität nie.</p>
     <p><strong>Anonyme Meldungen</strong> haben keinen Absender und keinen Rückkanal. Bitte nicht versuchen, ihn herauszufinden, und nichts weitergeben, was auf eine Person schließt. Beschlüsse gern im Team bekanntgeben (zum Beispiel unter Sicherheit &amp; Notfall), ohne auf die Meldung zu verweisen.</p>
     <p><strong>Bearbeiten</strong>: Status (neu, in Bearbeitung, erledigt), interne Notiz und, nur bei Meldungen mit Namen, eine Antwort an die Verfasserin oder den Verfasser. Änderungen und Löschen stehen im Protokoll (ohne Meldungstext), das Lesen nicht.</p>
+    <p><strong>👁 Vorschau für das Team (seit 3.6.0)</strong>: Bei Meldungen mit Namen zeigt der Knopf unter der Antwort, wie die Person die Meldung unter „Meine Meldungen" sieht (Status, Antwort, Markierung „Neue Antwort"), auch vor dem Speichern. Priorität und interne Notiz sieht sie nie.</p>
     <p>Bei Verdacht auf Gefährdung eines Kindes: Ablauf unter „Sicherheit &amp; Notfall" und Dokumentationsbogen Kinderschutz. Die App ist keine Fallablage.</p>` },
   verwaltung_risikoanalyse: { titel: 'Verwaltung → Risikoanalyse', modul: null, adminOnly: true, html: `
     <p>Digitale Fassung der Risiko- und Potenzialanalyse aus dem Kinderschutzkonzept. Sie betrachtet <strong>Strukturen, nicht Personen</strong>: bitte keine Namen von Kindern oder Teamenden eintragen. Nur die Leitung sieht sie.</p>
@@ -22396,12 +22572,13 @@ const ANLEITUNG_DATEN = {
   verwaltung_massnahmen: { titel: 'Verwaltung → Maßnahmenplan', modul: null, adminOnly: true, html: `
     <p>Hier hält die Leitung fest, was aus Meldungen, Risiken und Erkenntnissen folgt: Titel, Beschreibung, Zuständigkeit (Name oder Rolle), Fälligkeit, Status. Überfällige Maßnahmen sind rot markiert und erscheinen im Hinweisbanner beim Start und in der Verwaltung.</p>
     <p>In einer Meldung gibt es „🛠️ Maßnahme daraus anlegen". Die Verknüpfung sieht nur die Leitung.</p>
-    <p><strong>Rückmeldung ans Team</strong>: Mit Haken und Kurztext erscheint die Maßnahme für Teamende unter „Das haben wir verbessert". Der Text sollte keinen Bezug zu einer einzelnen Meldung erkennen lassen, damit auch anonyme Melder sehen, dass etwas passiert.</p>
+    <p><strong>Rückmeldung ans Team</strong>: Mit Haken und Kurztext erscheint die Maßnahme für Teamende unter „Das haben wir verbessert". Der Text sollte keinen Bezug zu einer einzelnen Meldung erkennen lassen, damit auch anonyme Melder sehen, dass etwas passiert. Mit „👁 Vorschau für das Team" (seit 3.6.0) siehst du die Rückmeldung so, wie das Team sie sieht, auch vor dem Speichern.</p>
     <p>Keine Namen von Kindern oder Teamenden eintragen. Speichern und Löschen stehen im Protokoll.</p>` },
   verwaltung_infothek: { titel: 'Verwaltung → Sicherheit & Notfall', modul: null, adminOnly: true, html: `
     <p>Hier pflegst du die Seiten für das Team: Notfall-Karte, Kontakte, Abläufe, Checklisten, Verhaltenskodex, Info. Das Team sieht nur <strong>freigegebene</strong> Seiten; <strong>Entwürfe</strong> sieht nur die Leitung. Alle mitgelieferten Seiten starten als Entwurf.</p>
     <p><strong>Bearbeiten</strong>: Kategorie, Titel, Text, Reihenfolge, „Pflicht" (Teamende müssen bestätigen). Ändert sich Titel oder Text, zählt die Fassung hoch und alle müssen erneut bestätigen. Vor dem Freigeben alle [eckigen Klammern] ausfüllen; die App warnt dich dabei.</p>
     <p><strong>Wer?</strong> zeigt namentlich, wer die aktuelle Fassung bestätigt hat und wer noch offen ist. <strong>Vorschau</strong> zeigt die Ansicht des Teams.</p>
+    <p><strong>👁 Vorschau für das Team (seit 3.6.0)</strong>: Im Bearbeiten-Formular einer Seite und unter dem Krisenmodus-Text zeigt der Knopf genau diese Seite bzw. das Banner so, wie Teamende es sehen, auch bevor du speicherst oder einschaltest. Die Vorschau speichert und sendet nichts; Knöpfe und Nummern darin sind nur Attrappen.</p>
     <p>Keine Namen von Kindern oder Teamenden in die Seiten schreiben. Änderungen stehen im Protokoll.</p>
     <p><strong>🚨 Krisenmodus</strong> (oben auf dieser Seite): Kurztext eintragen und einschalten, dann sehen alle Teamenden ein rotes Banner (auch offline mit Stand-Hinweis). Mit „Beenden" verschwindet es. Das Ein- und Ausschalten steht im Protokoll.</p>` }
 };

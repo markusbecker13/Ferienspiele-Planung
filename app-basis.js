@@ -2,17 +2,20 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zy';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-17-8zz';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.5.0';
+window.APP_VERSIONEN.anzeige = '3.6.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.6.0', kennung: '8zz', datum: '2026-12-17', punkte: [
+    ['neu', 'Vorschau \u201eSo sieht es das Team\u201c an f\u00fcnf Stellen: Seite in Sicherheit & Notfall, Krisenmodus-Banner, R\u00fcckmeldung \u201eDas haben wir verbessert\u201c, Antwort auf eine Meldung, Info f\u00fcr Teamende einer Aktion. Die Vorschau zeigt auch noch nicht Gespeichertes und speichert oder sendet nichts.'],
+  ] },
   { version: '3.5.0', kennung: '8zy', datum: '2026-12-17', punkte: [
     ['neu', 'Entwicklung APP: Beim \u201e\u2713 Erledigt\u201c kann eine kurze R\u00fcckmeldung geschrieben werden. Die Person, die das Thema eingetragen hat, sieht \u201eNeue R\u00fcckmeldung\u201c an der Kachel und bekommt einen Hinweis aufs Handy.'],
   ] },

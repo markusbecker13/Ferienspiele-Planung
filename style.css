@@ -721,3 +721,16 @@ details.ober-gruppe>summary:focus-visible{outline:3px solid #22272F;outline-offs
 /* Zurück-Knopf oben (Version 8zh): bleibt beim Scrollen am oberen Rand der Seite kleben */
 .zurueck-oben{position:sticky; top:-20px; z-index:20; background:var(--paper); margin:-8px -8px 10px; padding:8px; text-align:left; border-bottom:1px solid var(--line);}
 .zurueck-oben .btn{width:auto; font-size:0.85rem; padding:6px 12px;}
+
+/* 3.6.0: Vorschau „So sieht es das Team“ */
+#tvOverlay{position:fixed; inset:0; background:rgba(30,25,20,.55); z-index:100001; display:flex; align-items:center; justify-content:center; padding:12px;}
+#tvOverlay .dlg{background:#fff; border-radius:14px; max-width:440px; width:100%; padding:16px; box-shadow:0 10px 40px rgba(0,0,0,.35); text-align:left; max-height:92vh; overflow:auto; box-sizing:border-box;}
+#tvOverlay .tv-kopf{display:flex; align-items:flex-start; gap:8px;}
+#tvOverlay .tv-kopf h3{flex:1; margin:0; font-size:1rem; line-height:1.35; color:#2b2620;}
+#tvOverlay .tv-x{background:none; border:0; font-size:1.3rem; line-height:1; cursor:pointer; padding:2px 6px; color:#2b2620;}
+#tvOverlay .tv-was{margin:4px 0 8px 0; font-size:0.85rem; color:#7a7266; overflow-wrap:anywhere;}
+#tvOverlay .tv-hinweise{margin:0 0 10px 0; padding:8px 10px 8px 26px; background:#fff7e6; border:1px solid #f0d9a8; border-radius:8px; font-size:0.82rem; line-height:1.4; color:#5a4a2a;}
+#tvOverlay .tv-rahmen{border:2px dashed #c9bfae; border-radius:12px; padding:12px; background:#FAF7F0; overflow-wrap:anywhere;}
+#tvOverlay .tv-rahmen a{cursor:default;}
+#tvOverlay .tv-fuss{display:flex; justify-content:flex-end; margin-top:12px;}
+@media print{#tvOverlay{display:none !important;}}

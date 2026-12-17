@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-17-8zy">
+<meta name="app-version" content="2026-12-17-8zz">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -976,6 +976,7 @@
         <label for="vwKrisenText" style="display:block; margin:6px 0 4px 0; font-size:0.85rem; color:#7a7266;">Kurztext für das Team (was ist los, was gilt jetzt?)</label>
         <textarea id="vwKrisenText" rows="3" maxlength="500" style="width:100%; box-sizing:border-box;"></textarea>
         <p style="font-size:0.8rem; color:#7a7266; margin:4px 0 8px 0;">Solange der Krisenmodus an ist, sehen alle Teamenden oben ein rotes Banner mit diesem Text. Keine Namen oder Angaben zu einzelnen Personen eintragen.</p>
+        <button class="btn ghost" type="button" id="vwKrisenVorschauBtn" style="width:100%; margin:0 0 8px 0;">👁 Vorschau für das Team</button>
         <div class="err" id="vwKrisenError" role="alert"></div>
         <div style="display:flex; gap:8px;">
           <button class="btn" type="button" id="vwKrisenAnBtn" style="flex:1; background:#b42318; border-color:#b42318; color:#fff;">Einschalten / Text aktualisieren</button>
@@ -1864,6 +1865,7 @@
     <div class="av-panel" id="avPanel_mitteilung" role="tabpanel" style="display:none;">
 <div class="dp-hint" style="margin-top:0;">Info für Teamende (schon vor der Interesse-Anmeldung sichtbar):</div>
     <textarea id="avInfoText" rows="4" style="width:100%; margin:10px 0; font-family:inherit; font-size:inherit; padding:8px; border:1px solid #e5ddd0; border-radius:6px; box-sizing:border-box; resize:vertical;" placeholder="z.B. Zeitraum, Ort, was mitzubringen ist, Ansprechperson…"></textarea>
+    <button class="btn ghost" type="button" id="avInfoVorschauBtn" style="width:100%; margin-bottom:8px;">👁 Vorschau für das Team</button>
     <button class="btn ghost" id="avInfoSpeichernBtn" style="width:100%; margin-bottom:14px;">Info speichern</button>
 
     <label style="display:flex; align-items:center; gap:6px; margin-bottom:14px; font-weight:normal;">
