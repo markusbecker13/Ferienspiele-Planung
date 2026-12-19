@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-17-90d">
+<meta name="app-version" content="2026-12-19-90e">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -1118,6 +1118,7 @@
     <div id="vwEmailView" style="display:none;">
       <h2>📧 E-Mail</h2>
       <p style="color:#7a7266;">Aktionsübergreifend — Rahmen und Textbausteine für Benachrichtigungs-E-Mails.</p>
+      <div class="card" id="fmKarte" style="text-align:left;"></div>
       <div class="card" style="border-style:dashed;">
         <div class="dp-hint" style="margin-top:0;">E-Mail-Vorlage (Rahmen um jede Mail):</div>
         <label style="font-size:0.85rem; display:block; margin-top:8px;">Gruß (am Anfang jeder Mail — {name} wird durch den Vornamen der jeweiligen Person ersetzt)

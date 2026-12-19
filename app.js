@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90d';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-19-90e';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -1385,7 +1385,7 @@ const PROT_LABELS = {
   vertrag_vorbereitet: 'Vertrag vorbereitet', vertrag_unterschrift_erfasst: 'Vertrag unterschrieben', vertrag_unterschrift_team_erfasst: 'Vertrag (Team) unterschrieben',
   vertrag_per_email_versendet: 'Vertrag per E-Mail', vertrag_unterschrift_zurueckgesetzt: 'Vertrags-Unterschrift zurückgesetzt',
   person_geburtsdatum_geaendert: 'Geburtsdatum geändert', globale_einstellungen_geaendert: 'Einstellungen geändert',
-  frist_angelegt: 'Frist angelegt', frist_bearbeitet: 'Frist bearbeitet', frist_erledigt: 'Frist abgehakt', frist_wieder_geoeffnet: 'Frist wieder geöffnet', frist_geloescht: 'Frist gelöscht', aktion_typ_geaendert: 'Aktionstyp einer Aktion geändert', aktion_sichtbarkeit_geaendert: 'Sichtbarkeit einer Aktion geändert', aktionstyp_angelegt: 'Aktionstyp angelegt', aktionstyp_geloescht: 'Aktionstyp gelöscht', nachweis_geaendert: 'Nachweis geändert', nachweis_geloescht: 'Nachweis gelöscht',
+  frist_angelegt: 'Frist angelegt', frist_bearbeitet: 'Frist bearbeitet', frist_erledigt: 'Frist abgehakt', frist_wieder_geoeffnet: 'Frist wieder geöffnet', frist_geloescht: 'Frist gelöscht', aktion_typ_geaendert: 'Aktionstyp einer Aktion geändert', aktion_sichtbarkeit_geaendert: 'Sichtbarkeit einer Aktion geändert', freie_mail_gesendet: 'E-Mail an Personen verschickt', aktionstyp_angelegt: 'Aktionstyp angelegt', aktionstyp_geloescht: 'Aktionstyp gelöscht', nachweis_geaendert: 'Nachweis geändert', nachweis_geloescht: 'Nachweis gelöscht',
   admin_person_loeschen: 'Person gelöscht', admin_aktionen_loeschen: 'Aktion gelöscht', admin_aktionen_erstellen: 'Aktion angelegt',
   admin_verleih_ausleihe_speichern: 'Verleih gespeichert', admin_verleih_ausleihe_status_setzen: 'Verleih-Status geändert',
   admin_verleih_ausleihe_loeschen: 'Verleih gelöscht', admin_verleih_ausleihe_unterschrift_speichern: 'Verleih unterschrieben',
@@ -3398,6 +3398,7 @@ document.getElementById('vwNachweiseZurueckBtn').addEventListener('click', zeige
 document.getElementById('vwKachelEmail').addEventListener('click', async ()=>{
   document.getElementById('vwMenu').style.display = 'none';
   document.getElementById('vwEmailView').style.display = 'block';
+  fmDaten = null; fmRendern();
   await renderVwEmail();
 });
 document.getElementById('vwEmailZurueckBtn').addEventListener('click', zeigeVwMenu);
@@ -8888,10 +8889,12 @@ async function ladeSitzungenListe(){
   el.querySelectorAll('.sitzEinladenSendenBtn').forEach(btn=>{
     btn.addEventListener('click', async ()=>{
       if(!(await bestaetigen('Einladungen (per E-Mail) an alle Eingeladenen mit hinterlegter E-Mail verschicken?'))) return;
+      const sz = (sitzSitzungenCache||[]).find(x=>x.id===btn.dataset.id);
+      const mitPdf = !!(sz && sz.tagesordnung_pdf_dateiname) && await bestaetigen(`Die Tagesordnung „${sz.tagesordnung_pdf_dateiname}“ als PDF an die Mail hängen?`, {ok:'Ja, anhängen', abbrechen:'Nein, ohne PDF'});
       btn.disabled = true;
       try{
-        const json = await epCallOhneAktion({action:'admin_sitzung_einladungen_senden', pass: currentAuthPass, id: btn.dataset.id});
-        alert(`Versendet an ${json.versendet} Empfänger.`);
+        const json = await epCallOhneAktion({action:'admin_sitzung_einladungen_senden', pass: currentAuthPass, id: btn.dataset.id, mitPdf});
+        alert(`Versendet an ${json.versendet} Empfänger${json.mitPdf?' (mit PDF)':''}.${json.fehlgeschlagen?` ${json.fehlgeschlagen} Mail(s) fehlgeschlagen.`:''}`);
         await ladeSitzungenListe();
       }catch(e){
         alert('Fehler: '+e.message);
@@ -8903,10 +8906,12 @@ async function ladeSitzungenListe(){
   el.querySelectorAll('.sitzProtokollSendenBtn').forEach(btn=>{
     btn.addEventListener('click', async ()=>{
       if(!(await bestaetigen('Protokoll (per E-Mail) an alle Eingeladenen mit hinterlegter E-Mail verschicken?'))) return;
+      const sz = (sitzSitzungenCache||[]).find(x=>x.id===btn.dataset.id);
+      const mitPdf = !!(sz && sz.protokoll_pdf_dateiname) && await bestaetigen(`Das Protokoll „${sz.protokoll_pdf_dateiname}“ als PDF an die Mail hängen?`, {ok:'Ja, anhängen', abbrechen:'Nein, ohne PDF'});
       btn.disabled = true;
       try{
-        const json = await epCallOhneAktion({action:'admin_sitzung_protokoll_senden', pass: currentAuthPass, id: btn.dataset.id});
-        alert(`Versendet an ${json.versendet} Empfänger.`);
+        const json = await epCallOhneAktion({action:'admin_sitzung_protokoll_senden', pass: currentAuthPass, id: btn.dataset.id, mitPdf});
+        alert(`Versendet an ${json.versendet} Empfänger${json.mitPdf?' (mit PDF)':''}.${json.fehlgeschlagen?` ${json.fehlgeschlagen} Mail(s) fehlgeschlagen.`:''}`);
         await ladeSitzungenListe();
       }catch(e){
         alert('Fehler: '+e.message);
@@ -15152,6 +15157,140 @@ document.getElementById('nw_intervall_save').addEventListener('click', async ()=
 let emailVorlagenCache = [];
 let emailVorlagenGeladen = false;
 
+// ===== 3.10.0: Freie E-Mail an Personen (Verwaltung → E-Mail) =====
+// Adressen kommen nie ins Frontend; der Server löst die IDs auf. Anhänge werden nur verschickt, nicht gespeichert.
+const FM_MAX_ANHAENGE = 3, FM_MAX_BYTES = 8 * 1024 * 1024;
+const FM_ENDUNGEN = ['pdf','docx','xlsx','jpg','jpeg','png'];
+let fmDaten = null, fmAuswahl = new Set(), fmAnhaenge = [], fmLaedt = false, fmSendet = false;
+function fmKatText(p){
+  const k = p.kategorien || [];
+  return [k.includes('team')?'Team':'', k.includes('vorstand')?'Vorstand':'', k.includes('admin')?'Admin':''].filter(Boolean).join(', ');
+}
+function fmGroesse(b){ return b >= 1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1, Math.round(b/1024))+' KB'; }
+async function fmRendern(){
+  const k = document.getElementById('fmKarte'); if(!k || !isAdmin()) return;
+  if(!fmDaten){
+    k.innerHTML = '<div class="dp-hint" style="margin-top:0;">✉️ E-Mail an Personen schreiben</div><p class="dp-hint">Lädt…</p>';
+    if(fmLaedt) return; fmLaedt = true;
+    try{ fmDaten = await epCallOhneAktion({action:'admin_freie_mail_empfaenger', pass: currentAuthPass}); }
+    catch(e){ fmLaedt = false; k.innerHTML = '<div class="dp-hint" style="margin-top:0;">✉️ E-Mail an Personen schreiben</div><p style="color:#b3261e;">⚠️ '+escapeHtml(e.message)+'</p>'; return; }
+    fmLaedt = false;
+  }
+  const vorlagen = (typeof emailVorlagenCache !== 'undefined' && emailVorlagenCache) ? emailVorlagenCache : [];
+  k.innerHTML = `
+    <div class="dp-hint" style="margin-top:0;"><strong>✉️ E-Mail an Personen schreiben</strong></div>
+    <p style="font-size:0.8rem; color:#7a7266; margin:4px 0 8px 0;">Geht an Teamende mit E-Mail-Adresse <strong>und</strong> Häkchen „Benachrichtigungen“ sowie an Mitglieder mit Adresse. Jede Person bekommt eine eigene Mail, niemand sieht die anderen Adressen. Gruß und Fußzeile (unten) werden ergänzt.</p>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="btn ghost" data-fm-schnell="team" style="width:auto; padding:6px 10px;">Alle Teamenden</button>
+      <button type="button" class="btn ghost" data-fm-schnell="mitglieder" style="width:auto; padding:6px 10px;">Alle Mitglieder</button>
+      <button type="button" class="btn ghost" data-fm-schnell="vorstand" style="width:auto; padding:6px 10px;">Vorstand</button>
+      <button type="button" class="btn ghost" data-fm-schnell="keine" style="width:auto; padding:6px 10px;">Keine</button>
+    </div>
+    <input type="text" id="fmSuche" placeholder="Person suchen…" autocomplete="off" style="width:100%; box-sizing:border-box; margin-top:8px;">
+    <div id="fmListe" style="max-height:240px; overflow:auto; margin-top:6px; border:1px solid #e5ddd0; border-radius:8px; padding:4px 8px;"></div>
+    <div class="dp-hint" id="fmZahl"></div>
+    <label style="font-size:0.85rem; display:block; margin-top:10px;">Vorlage übernehmen
+      <span style="display:flex; gap:6px; margin-top:4px;"><select id="fmVorlage" style="flex:1; min-width:0;"><option value="">– keine –</option>${vorlagen.map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.titel)}</option>`).join('')}</select><button type="button" class="btn ghost" id="fmVorlageBtn" style="width:auto;">Einfügen</button></span>
+    </label>
+    <label style="font-size:0.85rem; display:block; margin-top:8px;">Betreff
+      <input type="text" id="fmBetreff" maxlength="150" style="width:100%; box-sizing:border-box; margin-top:2px;">
+    </label>
+    <label style="font-size:0.85rem; display:block; margin-top:8px;">Text
+      <textarea id="fmText" rows="7" maxlength="10000" style="width:100%; box-sizing:border-box; margin-top:4px;"></textarea>
+    </label>
+    <label style="font-size:0.85rem; display:block; margin-top:8px;">Anhänge (höchstens 3, zusammen 8 MB; PDF, Word, Excel, JPG, PNG)
+      <input type="file" id="fmDatei" multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" style="display:block; margin-top:4px;">
+    </label>
+    <div id="fmAnhangListe"></div>
+    <p style="font-size:0.78rem; color:#7a5a2a; background:#fff7e6; border:1px solid #f0d9a8; border-radius:8px; padding:6px 8px; margin:8px 0 0 0;">Bitte keine Namen oder Daten von Kindern und Familien in Text oder Anhang. Anhänge werden nur verschickt, nicht in der App gespeichert. Im Protokoll steht nur, wie viele Personen die Mail bekommen haben.</p>
+    <button type="button" class="btn" id="fmSendenBtn" style="margin-top:10px;">E-Mail senden</button>
+    <div class="dp-hint" id="fmStatus"></div>`;
+  fmListeZeichnen(); fmAnhaengeZeichnen();
+}
+function fmListeZeichnen(){
+  const el = document.getElementById('fmListe'); if(!el || !fmDaten) return;
+  const q = ((document.getElementById('fmSuche')||{}).value || '').trim().toLowerCase();
+  const zeile = (schl, name, info, erreichbar)=>{
+    if(q && !name.toLowerCase().includes(q)) return '';
+    return `<label style="display:flex; gap:8px; align-items:flex-start; padding:4px 0; ${erreichbar?'':'color:#9a9184;'}"><input type="checkbox" class="fmCb" data-schl="${escapeHtml(schl)}"${fmAuswahl.has(schl)?' checked':''}${erreichbar?'':' disabled'} style="width:auto; flex:0 0 auto; margin-top:3px;"><span style="flex:1; min-width:0;">${escapeHtml(name)}${info?` <span style="font-size:0.78rem; color:#7a7266;">· ${escapeHtml(info)}</span>`:''}${erreichbar?'':' <span style="font-size:0.78rem;">(keine Adresse oder kein Häkchen „Benachrichtigungen“)</span>'}</span></label>`;
+  };
+  const p = (fmDaten.personen||[]).map(x=>zeile('p:'+x.id, x.name, fmKatText(x), x.erreichbar)).join('');
+  const m = (fmDaten.mitglieder||[]).map(x=>zeile('m:'+x.id, x.name, 'Mitglied'+(x.vorstand?', Vorstand':''), x.erreichbar)).join('');
+  el.innerHTML = (p ? '<div class="dp-hint" style="margin:4px 0 0 0;">Kartei (Teamende, Vorstand, Admins)</div>'+p : '') + (m ? '<div class="dp-hint" style="margin:8px 0 0 0;">Mitglieder (Sitzungs-Zugang)</div>'+m : '') || '<p class="dp-hint">Keine Treffer.</p>';
+  fmZahlZeigen();
+}
+function fmVorlagenAuswahlAktualisieren(){
+  const sel = document.getElementById('fmVorlage'); if(!sel) return;
+  const alt = sel.value;
+  sel.innerHTML = '<option value="">– keine –</option>' + (emailVorlagenCache||[]).map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.titel)}</option>`).join('');
+  sel.value = alt;
+}
+function fmZahlZeigen(){ const z = document.getElementById('fmZahl'); if(z) z.textContent = fmAuswahl.size + ' ausgewählt'; }
+function fmAnhaengeZeichnen(){
+  const el = document.getElementById('fmAnhangListe'); if(!el) return;
+  el.innerHTML = fmAnhaenge.map((a,i)=>`<div style="display:flex; gap:6px; align-items:center; font-size:0.85rem; margin-top:4px;">📎 <span style="flex:1; min-width:0; overflow-wrap:anywhere;">${escapeHtml(a.name)} (${fmGroesse(a.groesse)})</span><button type="button" class="btn ghost" data-fm-weg="${i}" style="width:auto; padding:2px 8px;" aria-label="Anhang entfernen">✕</button></div>`).join('');
+}
+function fmDateiLesen(datei){
+  return new Promise((ok, fehler)=>{ const r = new FileReader(); r.onload = ()=>ok(String(r.result).split(',')[1] || ''); r.onerror = ()=>fehler(new Error('Datei konnte nicht gelesen werden.')); r.readAsDataURL(datei); });
+}
+document.getElementById('vwEmailView').addEventListener('click', async ev=>{
+  const t = ev.target, st = document.getElementById('fmStatus');
+  const sch = t.closest('[data-fm-schnell]');
+  if(sch && fmDaten){
+    const art = sch.dataset.fmSchnell;
+    if(art === 'keine') fmAuswahl.clear();
+    (fmDaten.personen||[]).forEach(p=>{ if(!p.erreichbar) return; const k = p.kategorien||[];
+      if((art==='team' && k.includes('team')) || (art==='vorstand' && k.includes('vorstand'))) fmAuswahl.add('p:'+p.id); });
+    (fmDaten.mitglieder||[]).forEach(m=>{ if(!m.erreichbar) return;
+      if(art==='mitglieder' || (art==='vorstand' && m.vorstand)) fmAuswahl.add('m:'+m.id); });
+    fmListeZeichnen(); return;
+  }
+  const weg = t.closest('[data-fm-weg]');
+  if(weg){ fmAnhaenge.splice(Number(weg.dataset.fmWeg), 1); fmAnhaengeZeichnen(); return; }
+  if(t.id === 'fmVorlageBtn'){
+    const id = document.getElementById('fmVorlage').value; const v = (emailVorlagenCache||[]).find(x=>x.id===id); if(!v) return;
+    const b = document.getElementById('fmBetreff'), tx = document.getElementById('fmText');
+    if(!b.value.trim()) b.value = v.titel || '';
+    tx.value = tx.value.trim() ? tx.value.replace(/\s+$/,'') + '\n\n' + (v.text||'') : (v.text||'');
+    return;
+  }
+  if(t.id === 'fmSendenBtn'){
+    if(fmSendet) return;
+    const betreff = document.getElementById('fmBetreff').value.trim(), text = document.getElementById('fmText').value.trim();
+    if(!fmAuswahl.size){ st.textContent = '⚠️ Bitte mindestens eine Person auswählen.'; return; }
+    if(!betreff){ st.textContent = '⚠️ Bitte einen Betreff eingeben.'; return; }
+    if(!text){ st.textContent = '⚠️ Bitte einen Text eingeben.'; return; }
+    const personIds = [...fmAuswahl].filter(s=>s.startsWith('p:')).map(s=>s.slice(2));
+    const mitgliedIds = [...fmAuswahl].filter(s=>s.startsWith('m:')).map(s=>s.slice(2));
+    if(!(await bestaetigen(`E-Mail „${betreff}“ an ${fmAuswahl.size} ausgewählte Person(en) senden${fmAnhaenge.length?` (mit ${fmAnhaenge.length} Anhang/Anhängen)`:''}? Die Mail lässt sich danach nicht zurückholen.`, {ok:'Senden'}))) return;
+    fmSendet = true; t.disabled = true; st.textContent = fmAnhaenge.length ? 'Wird gesendet … (mit Anhang dauert es etwas länger)' : 'Wird gesendet …';
+    try{
+      const r = await epCallOhneAktion({action:'admin_freie_mail_senden', pass: currentAuthPass, betreff, text, personIds, mitgliedIds, anhaenge: fmAnhaenge.map(a=>({name:a.name, base64:a.base64}))});
+      st.textContent = `✓ Versendet an ${r.versendet} Person(en).` + (r.fehlgeschlagen?` ${r.fehlgeschlagen} Mail(s) fehlgeschlagen.`:'') + (r.nichtErreichbar?` ${r.nichtErreichbar} ohne Adresse/Häkchen übersprungen.`:'');
+      document.getElementById('fmBetreff').value = ''; document.getElementById('fmText').value = '';
+      fmAnhaenge = []; fmAnhaengeZeichnen(); document.getElementById('fmDatei').value = '';
+    }catch(e){ st.textContent = '⚠️ ' + e.message; }
+    finally{ fmSendet = false; t.disabled = false; }
+  }
+});
+document.getElementById('vwEmailView').addEventListener('input', ev=>{ if(ev.target.id === 'fmSuche') fmListeZeichnen(); });
+document.getElementById('vwEmailView').addEventListener('change', async ev=>{
+  const t = ev.target;
+  if(t.classList && t.classList.contains('fmCb')){ if(t.checked) fmAuswahl.add(t.dataset.schl); else fmAuswahl.delete(t.dataset.schl); fmZahlZeigen(); return; }
+  if(t.id === 'fmDatei'){
+    const st = document.getElementById('fmStatus'); st.textContent = '';
+    for(const d of [...(t.files||[])]){
+      const endung = (d.name.split('.').pop()||'').toLowerCase();
+      if(!FM_ENDUNGEN.includes(endung)){ st.textContent = `⚠️ „${d.name}“: nur PDF, Word (.docx), Excel (.xlsx), JPG und PNG.`; continue; }
+      if(fmAnhaenge.length >= FM_MAX_ANHAENGE){ st.textContent = '⚠️ Höchstens 3 Anhänge.'; break; }
+      const summe = fmAnhaenge.reduce((s,a)=>s+a.groesse,0) + d.size;
+      if(summe > FM_MAX_BYTES){ st.textContent = `⚠️ „${d.name}“ ist zu groß: zusammen höchstens 8 MB (jetzt ${fmGroesse(summe)}).`; continue; }
+      try{ fmAnhaenge.push({name:d.name, groesse:d.size, base64: await fmDateiLesen(d)}); }catch(e){ st.textContent = '⚠️ ' + e.message; }
+    }
+    t.value = ''; fmAnhaengeZeichnen();
+  }
+});
+
 async function renderVwEmail(){
   if(!isAdmin()) return;
   if(!globaleEinstellungenGeladen && !globaleEinstellungenLoading){
@@ -15179,6 +15318,7 @@ async function renderVwEmail(){
       return;
     }
   }
+  if(fmDaten) fmVorlagenAuswahlAktualisieren();
   if(emailVorlagenCache.length === 0){
     list.innerHTML = '<p style="color:#7a7266; margin:0;">Noch keine Vorlagen angelegt.</p>';
     return;
@@ -22618,7 +22758,9 @@ const ANLEITUNG_DATEN = {
     <p>Überfällige und bald fällige Fristen erscheinen im Hinweisbanner beim Start und als rote Zahl an der Kachel. Anlegen, Ändern, Abhaken und Löschen stehen im Protokoll.</p>` },
 
   verwaltung_email: { titel: 'Verwaltung → E-Mail', modul: null, adminOnly: true, html: `
-    <p>Gruß und Fußzeile, die allen System-Mails automatisch angehängt werden, sowie wiederverwendbare Textbausteine (z.B. „Ausfall wegen Wetter"), die sich beim Bearbeiten einer Aktion per Klick übernehmen lassen.</p>` },
+    <p>Gruß und Fußzeile, die allen System-Mails automatisch angehängt werden, sowie wiederverwendbare Textbausteine (z.B. „Ausfall wegen Wetter"), die sich beim Bearbeiten einer Aktion per Klick übernehmen lassen.</p>
+    <p><strong>E-Mail an Personen schreiben (seit 3.10.0):</strong> Empfänger auswählen (Schnellauswahl Alle Teamenden, Alle Mitglieder, Vorstand oder einzeln mit Suche), Betreff und Text eingeben, optional eine Vorlage einfügen und bis zu 3 Anhänge (zusammen 8 MB; PDF, Word, Excel, JPG, PNG) dazulegen. Erreichbar sind Teamende mit Adresse <em>und</em> Häkchen „Benachrichtigungen“ und Mitglieder mit Adresse; die anderen stehen grau in der Liste. Jede Person bekommt eine eigene Mail. Anhänge werden nicht gespeichert. Im Protokoll steht nur die Zahl der Empfänger, nicht Betreff oder Text. Bitte keine Daten von Kindern oder Familien.</p>
+    <p><strong>Sitzungen:</strong> Beim Versand von Einladung bzw. Protokoll fragt die App, ob das hochgeladene PDF angehängt werden soll.</p>` },
 
   loeschfristen: { titel: 'Verwaltung → Löschfristen', modul: null, adminOnly: true, html: `
     <p>Zwei getrennt einstellbare Fristen — Kinderdaten (kurze Aufbewahrung empfohlen) und Personal-Gehaltsdaten (steuerrechtlich i.d.R. 6–10 Jahre Pflicht). Jede Frist ist in <strong>Jahren und zusätzlich in Monaten</strong> einstellbar (z.B. „1 Jahr 6 Monate").</p>
