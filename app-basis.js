@@ -2,17 +2,22 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-19-90f';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-19-910';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.10.1';
+window.APP_VERSIONEN.anzeige = '4.0.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '4.0.0', kennung: '910', datum: '2026-12-19', punkte: [
+    ['ge\u00e4ndert', 'Eltern-Zugang neu: Jedes Kind hat einen eigenen Zugangscode. Eltern melden sich \u00fcber den Eltern-Link mit Code und Geburtsdatum an. Das gemeinsame Eltern-Passwort und die Suche nach Nachname + Geburtsdatum gibt es nicht mehr. Wer schon angemeldet war, muss sich einmal mit dem Code neu anmelden.'],
+    ['neu', 'Kinder (nur Admins): Karte \u201eEltern-Zugangscodes\u201c und Spalte \u201eEltern-Code\u201c. Codes f\u00fcr alle Kinder ohne Code erzeugen oder f\u00fcr angehakte Kinder neu vergeben (der alte gilt dann sofort nicht mehr). Die Codes werden nur einmal angezeigt: als PDF (ein Zettel pro Kind) oder Excel (f\u00fcr die Serienmail).'],
+    ['sicherheit', 'Fremde k\u00f6nnen Kinder nicht mehr \u00fcber geratene Nachnamen und Geburtsdaten finden. Gespeichert wird nur ein Pr\u00fcfwert des Codes; falsche Geburtsdaten werden pro Kind gebremst.'],
+  ] },
   { version: '3.10.1', kennung: '90f', datum: '2026-12-19', punkte: [
     ['behoben', 'Sitzung l\u00f6schen entfernt jetzt auch ihre PDFs (Tagesordnung, Protokoll). Bisher blieben sie im Speicher liegen.'],
   ] },

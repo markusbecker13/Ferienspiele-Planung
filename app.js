@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-19-90f';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-19-910';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -480,6 +480,13 @@ async function rolleTokenErneuernFallsNoetig(){
 // Start mit gespeicherter Rollen-Sitzung
 async function rolleSitzungStart(){
   const s = rolleSitzungLesen();
+  // 4.0.0 (F10): Eltern-Anmeldungen mit dem gemeinsamen Passwort gelten nicht mehr.
+  if(s && s.o.rolle === 'eltern'){
+    rolleSitzungLoeschen();
+    try{ sessionStorage.setItem('lockHinweisPasswort', 'Der Eltern-Zugang hat sich geändert: Bitte den Eltern-Link vom Jugendwerk öffnen und mit dem Code für euer Kind anmelden.'); }catch(e){}
+    verdrahteLockscreen();
+    return;
+  }
   if(!s || !(s.o.bis > Date.now())){
     rolleSitzungLoeschen();
     try{ sessionStorage.setItem('lockHinweisPasswort', 'Deine Anmeldung ist abgelaufen. Bitte gib das Passwort neu ein.'); }catch(e){}
@@ -1582,6 +1589,11 @@ if(urlNewsletter){
   });
 } else if(adminSitzungLesen()){
   adminSitzungStart();
+} else if(urlAktionId && !istNotwegAdresse() && !(rolleSitzungLesen() && rolleSitzungLesen().o.rolle !== 'eltern')){
+  // 4.0.0 (F10): Eltern-Link -> direkt zur Anmeldung mit Code + Geburtsdatum.
+  // Erst nach dem vollstaendigen Laden des Skripts starten (Variablen weiter unten).
+  document.getElementById('lockscreen').classList.add('lock-wartet');
+  setTimeout(function(){ document.getElementById('lockscreen').classList.remove('lock-wartet'); elternCodeStart(); }, 0);
 } else if(rolleSitzungLesen()){
   // F3: gemeinsames Passwort -> nur noch Rollen-Token im Browser
   rolleSitzungStart();
@@ -1648,7 +1660,7 @@ function verdrahteLockscreen(){
     pwBereich.forEach(el=>{ if(el) el.style.display = an ? 'none' : ''; });
     const intro = document.getElementById('lockIntro');
     if(intro) intro.style.display = an ? 'none' : '';
-    wechsel.textContent = an ? 'Eltern: mit dem Passwort vom Jugendwerk anmelden' : '🔑 Mit Anmeldename und Passwort anmelden';
+    wechsel.textContent = an ? 'Mit gemeinsamem Passwort anmelden' : '🔑 Mit Anmeldename und Passwort anmelden';
     document.getElementById('lockError').textContent = '';
     if(an) document.getElementById('adminName').focus(); else document.getElementById('lockPassword').focus();
   }
@@ -18563,6 +18575,8 @@ async function epCallRohEinmal(payload){
     if(data.code === 'rolleToken_ungueltig' && payload && payload.action !== 'login_check'){
       rolleSitzungBeendet(); // bewusst nicht awaited — Seite laedt neu
     }
+    // 4.0.0 (F10): Anmeldung fuer ein Kind gilt nicht mehr (abgelaufen / neuer Code)
+    if(data.code === 'elternToken_ungueltig' && userRole === 'eltern' && payload) elternTokenUngueltig(payload.pass);
     if(data.code === 'personToken_ungueltig' && userRole === 'team'){
       behandlePersonTokenAblauf(); // bewusst nicht awaited — Fehler unten wird trotzdem geworfen
     } else if(data.code === 'personToken_ungueltig' && userRole === 'mitglied'){
@@ -19962,7 +19976,7 @@ async function renderKinderAdmin(){
   status.textContent = 'Lädt…';
   try{
     const data = await epCall({action:'admin_list', pass: currentAuthPass});
-    kinderCache = { kinder: data.kinder || [], days: data.days || [] };
+    kinderCache = { kinder: data.kinder || [], days: data.days || [], elternCodes: data.elternCodes || {} };
     status.textContent = '';
   }catch(e){
     status.textContent = '⚠️ ' + e.message;
@@ -20129,7 +20143,144 @@ document.getElementById('thSchnell_add').addEventListener('click', async ()=>{
   btn.disabled = false;
 });
 
+// ---------- 4.0.0 (F10): Eltern-Zugangscodes (nur Admin) ----------
+// Die Codes kommen nur einmal vom Server und leben nur im Dialog, bis er geschlossen wird.
+function kCodeZelle(k){
+  const seit = (kinderCache.elternCodes || {})[k.id];
+  return seit
+    ? `<span title="Code erzeugt am ${escapeHtml(fmtDateDe(String(seit).slice(0,10)))}">✓</span>`
+    : '<span class="dp-hint" style="margin:0;" title="Noch kein Code">–</span>';
+}
+function kCodesStandAnzeigen(){
+  const card = document.getElementById('kinderElternCodesCard');
+  if(!card) return;
+  card.style.display = isAdmin() ? 'block' : 'none';
+  if(!isAdmin()) return;
+  const codes = kinderCache.elternCodes || {};
+  const n = kinderCache.kinder.length;
+  const mit = kinderCache.kinder.filter(k=>codes[k.id]).length;
+  document.getElementById('k_codes_stand').textContent = n ? `${mit} von ${n} Kindern haben einen Code.` : 'Noch keine Kinder angelegt.';
+  document.getElementById('k_codes_fehlende_btn').disabled = !n || mit === n;
+}
+function kCodesLink(){ return location.origin + location.pathname + '?aktion=' + encodeURIComponent(currentAktionId || ''); }
+function kCodesAktionName(){ return (currentAktionInfo && currentAktionInfo.name) ? currentAktionInfo.name : ''; }
+
+async function kCodesErzeugen(modus){
+  const st = document.getElementById('k_codes_status');
+  st.textContent = '';
+  const codesVorher = kinderCache.elternCodes || {};
+  let ids;
+  if(modus === 'neu'){
+    ids = [...kinderSelected].filter(id=>kinderCache.kinder.some(k=>k.id === id));
+    if(!ids.length){ st.textContent = 'Bitte zuerst in der Liste die Kinder anhaken, die einen neuen Code bekommen sollen.'; return; }
+    const mitCode = ids.filter(id=>codesVorher[id]).length;
+    const ok = await bestaetigen(`Für ${ids.length} Kind(er) einen neuen Code erzeugen?` + (mitCode
+      ? `\n\nBei ${mitCode} Kind(ern) gilt der bisherige Code dann sofort nicht mehr. Auch Eltern, die schon angemeldet sind, müssen den neuen Code eingeben.` : ''),
+      {ok: 'Neuen Code erzeugen', abbrechen: 'Abbrechen', gefahr: mitCode > 0});
+    if(!ok) return;
+  } else {
+    ids = kinderCache.kinder.filter(k=>!codesVorher[k.id]).map(k=>k.id);
+    if(!ids.length){ st.textContent = 'Alle Kinder haben schon einen Code.'; return; }
+  }
+  st.textContent = 'Erzeuge Codes…';
+  try{
+    const data = await epCall({action:'admin_eltern_codes_erzeugen', pass: currentAuthPass, modus, kindIds: ids});
+    const codes = data.codes || {};
+    const kinder = kinderCache.kinder.filter(k=>codes[k.id])
+      .sort((x,y)=>(x.nachname||'').localeCompare(y.nachname||'', 'de') || (x.vorname||'').localeCompare(y.vorname||'', 'de'));
+    kinderCache.elternCodes = {...codesVorher};
+    kinder.forEach(k=>{ kinderCache.elternCodes[k.id] = data.erstelltAm || new Date().toISOString(); });
+    st.textContent = kinder.length ? '' : 'Es wurden keine Codes erzeugt.';
+    renderKinderList();
+    if(kinder.length) kCodesDialog(kinder, codes);
+  }catch(e){
+    st.textContent = '⚠️ ' + e.message;
+  }
+}
+
+function kCodesDialog(kinder, codes){
+  let gesichert = false;
+  const ov = document.createElement('div');
+  ov.id = 'kCodesOverlay';
+  const kurz = kinder.length <= 5
+    ? '<div style="margin:0 0 12px 0;">' + kinder.map(k=>`<div style="display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #eee; padding:4px 0;"><span>${escapeHtml(k.vorname)} ${escapeHtml(k.nachname)}</span><span class="k-code">${escapeHtml(codes[k.id])}</span></div>`).join('') + '</div>'
+    : '';
+  ov.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="kCodesTitel">' +
+    `<h3 id="kCodesTitel" style="margin:0 0 8px 0;">🔑 ${kinder.length} Eltern-Code(s) erzeugt</h3>` +
+    '<p class="dlg-text">Die Codes werden <strong>nur jetzt</strong> angezeigt. Speichere sie gleich als <strong>PDF</strong> (ein Zettel pro Kind zum Verteilen) oder als <strong>Excel</strong> (für die Serienmail). Die Dateien enthalten die Codes im Klartext: nur verschlüsselt aufbewahren (z. B. in KeePass) und nach dem Verteilen löschen. Das Geburtsdatum steht bewusst nicht darauf – es ist der zweite Schlüssel.</p>' +
+    kurz +
+    '<div class="dlg-knoepfe"><button type="button" class="btn" id="kCodesPdfBtn">📄 PDF mit Zetteln</button><button type="button" class="btn" id="kCodesXlsxBtn">📊 Excel für Serienmail</button><button type="button" class="btn ghost" id="kCodesZuBtn">Schließen</button></div>' +
+    '<div class="dp-hint" id="kCodesDlgStatus" style="margin-top:8px;"></div></div>';
+  document.body.appendChild(ov);
+  const st = ov.querySelector('#kCodesDlgStatus');
+  ov.querySelector('#kCodesPdfBtn').addEventListener('click', async ()=>{
+    try{ await kCodesPdf(kinder, codes); gesichert = true; st.textContent = 'PDF gespeichert.'; }
+    catch(e){ st.textContent = '⚠️ PDF fehlgeschlagen: ' + e.message; }
+  });
+  ov.querySelector('#kCodesXlsxBtn').addEventListener('click', async ()=>{
+    try{ await kCodesExcel(kinder, codes); gesichert = true; st.textContent = 'Excel gespeichert.'; }
+    catch(e){ st.textContent = '⚠️ Excel fehlgeschlagen: ' + e.message; }
+  });
+  ov.querySelector('#kCodesZuBtn').addEventListener('click', async ()=>{
+    if(!gesichert && kinder.length > 5){
+      const ok = await bestaetigen('Du hast die Codes noch nicht gespeichert. Nach dem Schließen sind sie nicht mehr abrufbar (du kannst aber jederzeit neue erzeugen; die alten gelten dann nicht mehr). Trotzdem schließen?', {ok: 'Schließen', abbrechen: 'Zurück', gefahr: true});
+      if(!ok) return;
+    }
+    ov.remove();
+  });
+}
+
+async function kCodesPdf(kinder, codes){
+  await ladeBibliothek('jspdf');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit: 'mm', format: 'a4'});
+  const link = kCodesLink();
+  const aktion = kCodesAktionName();
+  const hoehe = 99;
+  kinder.forEach((k, i)=>{
+    const platz = i % 3;
+    if(i > 0 && platz === 0) doc.addPage();
+    const y0 = platz * hoehe;
+    doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text('AWO Jugendwerk Erftstadt · Eltern-Zugang', 15, y0 + 12);
+    doc.setTextColor(0); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+    doc.text(`Für: ${k.vorname || ''} ${k.nachname || ''}`.trim(), 15, y0 + 21);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    if(aktion) doc.text(doc.splitTextToSize('Aktion: ' + aktion, 180), 15, y0 + 28);
+    doc.text('So meldet ihr euch an:', 15, y0 + 37);
+    doc.text('1. Diesen Link öffnen:', 15, y0 + 43);
+    doc.setFontSize(9); doc.text(doc.splitTextToSize(link, 170), 22, y0 + 48); doc.setFontSize(10);
+    doc.text('2. Den Code unten und das Geburtsdatum eures Kindes eingeben.', 15, y0 + 55);
+    doc.text('3. Fertig: Ihr seht nur die Angaben zu eurem Kind.', 15, y0 + 61);
+    doc.setDrawColor(150); doc.roundedRect(15, y0 + 65, 180, 17, 3, 3);
+    doc.setFontSize(10); doc.text('Zugangscode:', 20, y0 + 75.5);
+    doc.setFont('courier', 'bold'); doc.setFontSize(20); doc.text(String(codes[k.id] || ''), 55, y0 + 76.5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+    doc.text(doc.splitTextToSize('Bitte den Code nicht weitergeben. Geschwister haben jeweils einen eigenen Code. Code verloren? Beim Team melden: ihr bekommt einen neuen, der alte gilt dann nicht mehr.', 180), 15, y0 + 88);
+    doc.setTextColor(0);
+    if(platz < 2 && i < kinder.length - 1){
+      doc.setLineDashPattern([2, 2], 0); doc.setDrawColor(180); doc.line(5, y0 + hoehe, 205, y0 + hoehe); doc.setLineDashPattern([], 0);
+    }
+  });
+  doc.save(`eltern-codes_${stamp()}.pdf`);
+}
+
+async function kCodesExcel(kinder, codes){
+  await ladeBibliothek('xlsx');
+  const link = kCodesLink();
+  const zeilen = [['Vorname', 'Nachname', 'Zugangscode', 'Link']].concat(kinder.map(k=>[k.vorname || '', k.nachname || '', codes[k.id] || '', link]));
+  const ws = XLSX.utils.aoa_to_sheet(zeilen);
+  ws['!cols'] = [{wch: 16}, {wch: 18}, {wch: 18}, {wch: 70}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Eltern-Codes');
+  XLSX.writeFile(wb, `eltern-codes_${stamp()}.xlsx`);
+}
+
+document.getElementById('k_codes_fehlende_btn').addEventListener('click', ()=>kCodesErzeugen('fehlende'));
+document.getElementById('k_codes_neu_btn').addEventListener('click', ()=>kCodesErzeugen('neu'));
+
 function renderKinderList(){
+  kCodesStandAnzeigen();
   const list = document.getElementById('kinderList');
   const query = normName(document.getElementById('k_search').value);
   const sortFeld = document.getElementById('k_sort').value; // 'nachname' oder 'vorname'
@@ -20184,7 +20335,7 @@ function renderKinderList(){
   const table = document.createElement('table');
   table.className = 'pe-table';
   table.innerHTML = `<thead><tr>
-    ${isAdmin() ? '<th><input type="checkbox" id="k_select_all"></th>' : ''}<th>Name</th><th>Geburtsdatum</th><th>Woche</th><th>Gruppe</th><th>Einwilligung</th><th>Schminken</th><th title="Früherer Wert ohne Zweck (Import aus dem Anmeldeprogramm)">Foto (alt)</th><th title="W = Website, P = Print, S = Social Media, Ö = Öffentlichkeitsarbeit">Foto je Zweck</th><th>Video</th><th>Abholberechtigte</th><th></th><th></th>
+    ${isAdmin() ? '<th><input type="checkbox" id="k_select_all"></th>' : ''}<th>Name</th><th>Geburtsdatum</th><th>Woche</th><th>Gruppe</th><th>Einwilligung</th><th>Schminken</th><th title="Früherer Wert ohne Zweck (Import aus dem Anmeldeprogramm)">Foto (alt)</th><th title="W = Website, P = Print, S = Social Media, Ö = Öffentlichkeitsarbeit">Foto je Zweck</th><th>Video</th><th>Abholberechtigte</th>${isAdmin() ? '<th title="Eltern-Zugangscode vorhanden (seit)">Eltern-Code</th>' : ''}<th></th><th></th>
   </tr></thead>`;
   const tbody = document.createElement('tbody');
   const gruppenOptions = alleGruppenOptionen();
@@ -20284,6 +20435,7 @@ function renderKinderList(){
       <td>${fotoZweckeZelle}</td>
       <td>${videoZelle}</td>
       <td>${abholZelle}</td>
+      ${isAdmin() ? `<td>${kCodeZelle(k)}</td>` : ''}
       <td><button class="btn ghost k-details" data-id="${k.id}">${kinderExpanded.has(k.id)?'Details ▲':'Details ▼'}</button></td>
       <td>${isAdmin() ? `<button class="del k-delete" data-id="${k.id}">Löschen</button>` : ''}</td>
     `;
@@ -20292,7 +20444,7 @@ function renderKinderList(){
     if(kinderExpanded.has(k.id)){
       const detailTr = document.createElement('tr');
       const detailTd = document.createElement('td');
-      detailTd.colSpan = isAdmin() ? 13 : 12;
+      detailTd.colSpan = isAdmin() ? 14 : 12;
       detailTd.style.background = '#FAF7F0';
       const rows = allDays.map(d=>{
         const entry = (k.anmeldungen||{})[d.id] || {};
@@ -22176,6 +22328,7 @@ async function ladeElternHinweise(){
 document.getElementById('elternLogoutBtn').addEventListener('click', ()=>{
   // F3: auch das Token entfernen (vorher blieb hier das Passwort im Browser liegen)
   rolleSitzungLoeschen();
+  elternTokensAlleLoeschen(); // 4.0.0: Anmeldungen pro Kind
   location.reload();
 });
 
@@ -22195,7 +22348,7 @@ document.getElementById('ec_change').addEventListener('click', ()=>{
   document.getElementById('elternChildStage').style.display = 'none';
   document.getElementById('elternSearchStage').style.display = 'block';
   document.getElementById('es_error').textContent = '';
-  document.getElementById('es_nachname').value = '';
+  document.getElementById('es_code').value = '';
   document.getElementById('es_geburtsdatum').value = '';
   document.getElementById('es_zurueck_btn').style.display = elternKinderListe.length > 0 ? 'block' : 'none';
 });
@@ -22205,7 +22358,8 @@ document.getElementById('es_zurueck_btn').addEventListener('click', ()=>{
   document.getElementById('elternChildStage').style.display = 'block';
 });
 
-document.getElementById('es_submit').addEventListener('click', ()=>elternSuchen());
+document.getElementById('es_submit').addEventListener('click', ()=>elternCodeAnmelden());
+['es_code','es_geburtsdatum'].forEach(id=>document.getElementById(id).addEventListener('keydown', (e)=>{ if(e.key === 'Enter') elternCodeAnmelden(); }));
 
 // elternAktiviereKind: macht ein (neu gefundenes oder bereits bekanntes)
 // Kind zum aktiven Kind und rendert alles Kind-bezogene neu — OHNE
@@ -22217,10 +22371,13 @@ document.getElementById('es_submit').addEventListener('click', ()=>elternSuchen(
 // kurzzeitig veraltet).
 function elternSyncKindImCache(){
   const idx = elternKinderListe.findIndex(e=>e.child.id === elternCurrentChild.id);
-  if(idx >= 0) elternKinderListe[idx] = {child: elternCurrentChild, days: elternKinderListe[idx].days};
+  if(idx >= 0) elternKinderListe[idx] = {...elternKinderListe[idx], child: elternCurrentChild};
 }
 
 function elternAktiviereKind(child, days){
+  // 4.0.0: jedes Kind hat sein eigenes Token; alle Aufrufe laufen mit dem des aktiven Kindes
+  const eintragToken = elternKinderListe.find(e=>e.child.id === child.id);
+  if(eintragToken && eintragToken.token) currentAuthPass = eintragToken.token;
   elternCurrentChild = child;
   elternDays = days;
   renderElternKinderTabs();
@@ -22251,51 +22408,130 @@ function renderElternKinderTabs(){
   });
 }
 
-async function elternSuchen(vornameAuswahl){
-  const nachname = document.getElementById('es_nachname').value.trim();
-  const geburtsdatum = document.getElementById('es_geburtsdatum').value;
+// ---------- 4.0.0 (F10): Anmeldung mit Code pro Kind + Geburtsdatum ----------
+// Pro Kind ein eigenes Eltern-Token (30 Tage). Im Browser liegen nur die Tokens
+// (keine Namen, kein Code, kein Geburtsdatum), getrennt nach Aktion.
+const ELTERN_TOKENS_KEY = 'elternTokensV1';
+function elternTokensAlleLesen(){
+  try{ const o = JSON.parse(localStorage.getItem(ELTERN_TOKENS_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; }
+}
+function elternTokensLesen(){
+  const liste = elternTokensAlleLesen()[currentAktionId];
+  return Array.isArray(liste) ? liste.filter(t => t && typeof t.token === 'string' && t.bis > Date.now()) : [];
+}
+function elternTokensSchreiben(liste){
+  try{
+    const alle = elternTokensAlleLesen();
+    alle[currentAktionId] = liste;
+    Object.keys(alle).forEach(k=>{
+      alle[k] = (Array.isArray(alle[k]) ? alle[k] : []).filter(t => t && typeof t.token === 'string' && t.bis > Date.now());
+      if(!alle[k].length) delete alle[k];
+    });
+    if(Object.keys(alle).length) localStorage.setItem(ELTERN_TOKENS_KEY, JSON.stringify(alle));
+    else localStorage.removeItem(ELTERN_TOKENS_KEY);
+  }catch(e){}
+}
+function elternTokensSpeichern(){
+  elternTokensSchreiben(elternKinderListe.filter(e=>e.token).map(e=>({token: e.token, bis: e.bis})));
+}
+function elternTokensAlleLoeschen(){ try{ localStorage.removeItem(ELTERN_TOKENS_KEY); }catch(e){} }
+
+function elternAktionDatenLaden(){
+  if(elternAktionDatenGeladen) return;
+  elternAktionDatenGeladen = true;
+  ladeElternUmfragen();
+  ladeLaeuseStatus();
+}
+
+function elternCodeStufeZeigen(meldung){
+  document.getElementById('elternChildStage').style.display = 'none';
+  document.getElementById('elternSearchStage').style.display = 'block';
+  document.getElementById('es_zurueck_btn').style.display = elternKinderListe.length > 0 ? 'block' : 'none';
+  document.getElementById('es_error').textContent = meldung || '';
+}
+
+// Start ueber den Eltern-Link: gemerkte Anmeldungen dieser Aktion wiederherstellen.
+async function elternCodeStart(){
+  userRole = 'eltern';
+  currentAuthPass = '';
+  // Anmeldung mit dem alten gemeinsamen Eltern-Passwort gilt nicht mehr
+  const alt = rolleSitzungLesen();
+  if(alt && alt.o.rolle === 'eltern') rolleSitzungLoeschen();
+  unlockElternApp();
+  elternCodeStufeZeigen('');
+  const gespeichert = elternTokensLesen();
+  if(!gespeichert.length) return;
+  const behalten = [];
+  let fehler = '';
+  for(const t of gespeichert){
+    try{
+      const data = await epCallRohEinmal({action:'lookup', pass: t.token});
+      if(!elternKinderListe.some(e=>e.child.id === data.child.id)) elternKinderListe.push({child: data.child, days: data.days || [], token: t.token, bis: t.bis});
+      behalten.push(t);
+    }catch(e){
+      if(e.status !== 401){ behalten.push(t); if(!fehler) fehler = e.message; } // ohne Netz: Anmeldung behalten
+    }
+  }
+  elternTokensSchreiben(behalten);
+  if(elternKinderListe.length){
+    elternAktiviereKind(elternKinderListe[0].child, elternKinderListe[0].days);
+    elternAktionDatenLaden();
+  } else if(fehler){
+    elternCodeStufeZeigen('Eure gespeicherte Anmeldung konnte gerade nicht geladen werden: ' + fehler);
+  } else if(behalten.length < gespeichert.length){
+    elternCodeStufeZeigen('Eure Anmeldung gilt nicht mehr (abgelaufen oder neuer Code). Bitte den Code erneut eingeben.');
+  }
+}
+
+async function elternCodeAnmelden(){
+  const codeEl = document.getElementById('es_code');
+  const datumEl = document.getElementById('es_geburtsdatum');
   const errEl = document.getElementById('es_error');
-  const mehrdeutigWrap = document.getElementById('es_mehrdeutig');
+  const code = codeEl.value.trim();
+  const geburtsdatum = datumEl.value;
   errEl.textContent = '';
-  if(!nachname || !geburtsdatum){
-    errEl.textContent = 'Bitte Nachname und Geburtsdatum eingeben.';
+  if(!code || !geburtsdatum){
+    errEl.textContent = 'Bitte den Code vom Zettel und das Geburtsdatum eures Kindes eingeben.';
     return;
   }
+  const btn = document.getElementById('es_submit');
+  btn.disabled = true;
   try{
-    const payload = {action:'lookup', nachname, geburtsdatum};
-    if(vornameAuswahl) payload.vorname = vornameAuswahl;
-    const data = await epCall(payload);
-    if(data.mehrdeutig){
-      mehrdeutigWrap.style.display = 'block';
-      const liste = document.getElementById('es_mehrdeutig_liste');
-      liste.innerHTML = '';
-      data.vornamen.forEach(vn=>{
-        const btn = document.createElement('button');
-        btn.className = 'btn ghost';
-        btn.textContent = vn;
-        btn.addEventListener('click', ()=>elternSuchen(vn));
-        liste.appendChild(btn);
-      });
-      return;
-    }
-    mehrdeutigWrap.style.display = 'none';
-    // Schon in dieser Sitzung gefunden (z.B. versehentlich erneut gesucht)?
-    // Dann nicht doppelt in die Liste aufnehmen, nur aktivieren.
-    const bestehenderIndex = elternKinderListe.findIndex(e=>e.child.id === data.child.id);
-    if(bestehenderIndex >= 0){
-      elternKinderListe[bestehenderIndex] = {child: data.child, days: data.days || []};
-    } else {
-      elternKinderListe.push({child: data.child, days: data.days || []});
-    }
+    // ohne pass: die Anmeldung selbst braucht kein Token
+    const data = await epCallRohEinmal({action:'eltern_code_anmelden', aktionId: currentAktionId, code, geburtsdatum});
+    codeEl.value = '';
+    datumEl.value = '';
+    const i = elternKinderListe.findIndex(e=>e.child.id === data.child.id);
+    const eintrag = {child: data.child, days: data.days || [], token: data.elternToken, bis: data.elternTokenBis};
+    if(i >= 0) elternKinderListe[i] = eintrag; else elternKinderListe.push(eintrag);
+    elternTokensSpeichern();
     elternAktiviereKind(data.child, data.days || []);
-    if(!elternAktionDatenGeladen){
-      elternAktionDatenGeladen = true;
-      ladeElternUmfragen();
-      ladeLaeuseStatus();
-    }
+    elternAktionDatenLaden();
   }catch(e){
-    mehrdeutigWrap.style.display = 'none';
-    errEl.textContent = e.message;
+    const msg = String(e && e.message || '');
+    errEl.textContent = (navigator.onLine === false || /failed to fetch|networkerror|load failed/i.test(msg))
+      ? 'Keine Verbindung zum Server. Bitte Internetverbindung prüfen und noch einmal versuchen.' : msg;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+// Server meldet: Anmeldung fuer dieses Kind gilt nicht mehr -> Kind aus der Liste nehmen.
+function elternTokenUngueltig(token){
+  const i = elternKinderListe.findIndex(e=>e.token && e.token === token);
+  if(i < 0) return;
+  const warAktiv = !!(elternCurrentChild && elternKinderListe[i].child.id === elternCurrentChild.id);
+  elternKinderListe.splice(i, 1);
+  elternTokensSpeichern();
+  if(!warAktiv){ renderElternKinderTabs(); return; }
+  const meldung = 'Die Anmeldung für ein Kind gilt nicht mehr (abgelaufen oder neuer Code). Bitte den Code erneut eingeben.';
+  if(elternKinderListe.length){
+    elternAktiviereKind(elternKinderListe[0].child, elternKinderListe[0].days);
+    alert(meldung);
+  } else {
+    elternCurrentChild = null;
+    currentAuthPass = '';
+    elternCodeStufeZeigen(meldung);
   }
 }
 
@@ -22637,6 +22873,12 @@ const ANLEITUNG_DATEN = {
     <p><strong>„Foto (alt)"</strong> ist der frühere Wert ohne Zweck aus dem Excel-Import. Er bleibt zur Ansicht stehen, gilt aber <strong>nicht</strong> als Erlaubnis für einen der vier Zwecke und wird nicht übertragen. Die <strong>Video</strong>-Erlaubnis pflegt weiterhin nur das Team (nicht im Eltern-Zugang).</p>
     <p><strong>Wichtig:</strong> Die Spalten „Foto (alt)" und „Video" sind nicht über den Eltern-Zugang sichtbar oder änderbar. Die Foto-Zwecke dagegen tragen die Eltern selbst ein und können sie jederzeit ändern; jede Änderung steht im Eltern-Änderungsprotokoll.</p>` },
 
+  kinder_eltern_codes: { titel: 'Eltern-Zugangscodes', modul: 'kinder', adminOnly: true, html: `
+    <p>Nur für Admins. Jedes Kind bekommt einen eigenen Code (12 Zeichen, z. B. <code>ABCD-EFGH-JKMN</code>, ohne leicht verwechselbare Zeichen wie 0/O oder 1/I). Eltern melden sich über den Eltern-Link mit <strong>Code + Geburtsdatum</strong> an und sehen nur dieses eine Kind.</p>
+    <p><strong>Codes für alle Kinder ohne Code erzeugen</strong>: für neu angelegte oder importierte Kinder. <strong>Neuen Code für angehakte Kinder</strong>: wenn ein Zettel verloren ging oder ein Code in falsche Hände geraten sein kann. Der alte Code gilt dann sofort nicht mehr, auch angemeldete Eltern müssen den neuen eingeben.</p>
+    <p>Die Codes werden <strong>nur einmal</strong> angezeigt (auf dem Server liegt nur ein Prüfwert). Speichere sie direkt: <strong>PDF</strong> = ein Zettel pro Kind (3 pro Seite, zum Ausschneiden), <strong>Excel</strong> = Vorname, Nachname, Code, Link für die Serienmail. Das Geburtsdatum steht bewusst nicht in den Dateien. Die Dateien nur verschlüsselt aufbewahren und nach dem Verteilen löschen. Die Spalte „Eltern-Code“ zeigt, wer schon einen Code hat.</p>
+    <p>Eltern kommen nur hinein, wenn unter „Aktion verwalten“ der Eltern-Zugang freigeschaltet ist.</p>` },
+
   kinder_team_hinweise: { titel: 'Interne Hinweise zu Kindern', modul: 'kinder', adminOnly: false, html: `
     <p>In den Details eines Kindes (Button „Details ▼") können Teamende Vorfälle oder auffälliges Verhalten festhalten — z.B. wenn etwas passiert ist, das für ein Elterngespräch relevant sein könnte, aber die Leitung nicht selbst dabei war. Kategorie wählen, Text eintragen, „+ Speichern".</p>
     <p><strong>Wichtig:</strong> Diese Hinweise sind aktuell ausschließlich für Admin einsehbar — Teamende sehen nach dem Speichern nur eine Bestätigung, nicht die Liste der bisherigen Einträge. Admin kann einzelne Hinweise löschen oder oben im Kinder-Tab alle auf einmal (z.B. zum Saisonende).</p>` },
@@ -22681,7 +22923,7 @@ const ANLEITUNG_DATEN = {
     <p>Platz für Ideen, Verbesserungsvorschläge oder Feedback ans Team — für alle sichtbar. Beim Einreichen lässt sich „Anonym einreichen" anhaken: dann steht weder in der Liste noch im Verlauf-Tab der echte Name dabei. Admin kann Einträge als „erledigt" markieren (wandern dann ins Fach unten) oder entfernen.</p>` },
 
   eltern_zugang: { titel: 'Eltern-Zugang (zur Info)', modul: null, adminOnly: false, html: `
-    <p>Eigenständige, schlanke Oberfläche für Eltern (eigenes Passwort) — Nachname + Geburtsdatum finden das Kind. Bei Geschwistern mit gleichem Nachname UND Geburtsdatum erscheint automatisch eine Auswahl der Vornamen, statt einer Sackgasse. Danach: Abmeldung je Tag (nur heute/kommende Tage), Abholberechtigte, Schminken-Erlaubnis, Foto-Erlaubnis je Zweck (Website, Print, Social Media, Öffentlichkeitsarbeit; jeweils Ja/Nein/Keine Angabe), Einwilligung (ohne alle 3 Häkchen kein Speichern — der Datenschutzhinweis lässt sich direkt darüber aufklappen) und aktive Umfragen.</p>
+    <p>Eigenständige, schlanke Oberfläche für Eltern. <strong>Seit 4.0.0:</strong> Jedes Kind hat einen eigenen Zugangscode. Eltern öffnen den Eltern-Link und geben Code + Geburtsdatum ein (kein gemeinsames Passwort, keine Suche nach Namen mehr). Geschwister: nach der Anmeldung „+ weiteres Kind“ und den nächsten Code eingeben; oben lässt sich zwischen den Kindern umschalten. Die Anmeldung bleibt 30 Tage auf dem Gerät, „Abmelden“ löscht sie. Danach: Abmeldung je Tag (nur heute/kommende Tage), Abholberechtigte, Schminken-Erlaubnis, Foto-Erlaubnis je Zweck (Website, Print, Social Media, Öffentlichkeitsarbeit; jeweils Ja/Nein/Keine Angabe), Einwilligung (ohne alle 3 Häkchen kein Speichern — der Datenschutzhinweis lässt sich direkt darüber aufklappen) und aktive Umfragen.</p>
     <p><strong>Pro Aktion einzeln freigeschaltet:</strong> Der Eltern-Zugang funktioniert nur für Aktionen, bei denen Admin unter „Aktion verwalten" die Checkbox „Eltern-Zugang freigeschaltet" aktiviert hat. Neue Aktionen starten dabei immer geschlossen — es gibt keine automatische Freischaltung. Über denselben Bildschirm lässt sich auch der passende Eltern-Link (mit der richtigen Aktion-ID) kopieren, den man an die Eltern weitergibt.</p>` },
 
   rollen: { titel: 'Wer darf was — Übersicht', modul: null, adminOnly: false, html: `
@@ -22809,7 +23051,7 @@ const ANLEITUNG_DATEN = {
     <p><strong>Mehrere Rollen?</strong> Wer z. B. Leitung und Teamende ist, wählt oben rechts unter „Ansicht" zwischen Leitung, Team und Mitglieder. Die App lädt dann neu, eine zweite Anmeldung ist nicht nötig. Die gewählte Ansicht merkt sich das Gerät.</p>
     <p><strong>Passwort vergessen?</strong> Die Leitung setzt es in „Verwaltung → Personen" zurück und gibt dir ein neues Einmalpasswort. Nach mehreren falschen Passwörtern wartet die Anmeldung erst 15 Minuten, bei Wiederholung 1, 4 und höchstens 24 Stunden; eine Dauersperre gibt es nicht. Das Zurücksetzen durch die Leitung hebt die Wartezeit auf.</p>
     <p><strong>Mein Konto:</strong> Teamende und Mitglieder finden „👤 Mein Konto" auf ihrer Startseite (Passwort ändern, andere Geräte abmelden), die Leitung in der Verwaltung.</p>
-    <p><strong>Eltern:</strong> Link vom Jugendwerk und das Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes. Teamende und Mitglieder melden sich nur noch mit Anmeldename und eigenem Passwort an; die gemeinsamen Team- und Mitglieder-Passwörter gibt es nicht mehr.</p>` },
+    <p><strong>Eltern:</strong> Link vom Jugendwerk, dann den Code vom Zettel und das Geburtsdatum des Kindes (seit 4.0.0; das gemeinsame Eltern-Passwort gibt es nicht mehr). Teamende und Mitglieder melden sich nur noch mit Anmeldename und eigenem Passwort an; die gemeinsamen Team- und Mitglieder-Passwörter gibt es nicht mehr.</p>` },
 
   datenschutzhinweis: { titel: 'Datenschutzhinweis beim ersten Anmelden', modul: null, adminOnly: false, html: `
     <p>Nach dem ersten Anmelden erscheint für jede Rolle ein Datenschutzhinweis (drei Texte: Eltern, Team/Mitglieder, Leitung), der einmal mit „Zur Kenntnis genommen" bestätigt wird. Rechtlich ist das eine Information nach Art. 13 DSGVO, keine Einwilligung.</p>
@@ -22892,7 +23134,7 @@ const ANLEITUNG_DATEN = {
 
 const ANLEITUNG_REIHENFOLGE = [
   'start','programm','gruppen','gruppen_personalbedarf','personal',
-  'kinder_uebersicht','kinder_anlegen','kinder_wochen_gruppen','kinder_tagesuebersicht','kinder_foto_import','kinder_team_hinweise','kinder_export','kinder_aktionsprotokoll',
+  'kinder_uebersicht','kinder_anlegen','kinder_wochen_gruppen','kinder_tagesuebersicht','kinder_foto_import','kinder_eltern_codes','kinder_team_hinweise','kinder_export','kinder_aktionsprotokoll',
   'umfragen','feedback','aufgaben','verfuegbarkeit','hinweise','laeusekontrolle','material','einkauf','verlauf','dienste','todo','wuensche',
   'startmenu_aktionen','startmenu_allgemein','startmenu_verwaltung','team_startseite',
   'team_benachrichtigung','allgemein_info','allgemein_rueckmeldung','allgemein_termine','allgemein_zugriff',

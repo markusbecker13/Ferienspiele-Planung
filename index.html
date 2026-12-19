@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-19-90f">
+<meta name="app-version" content="2026-12-19-910">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -1856,7 +1856,7 @@
       Eltern-Zugang freigeschaltet
     </label>
     <p style="font-size:0.78rem; color:#7a7266; margin:-4px 0 8px 0; text-align:left;">
-      Solange nicht angehakt, kommen Eltern über den Eltern-Link nicht an diese Aktion — unabhängig vom Eltern-Passwort. Neue Aktionen starten immer geschlossen.
+      Solange nicht angehakt, kommen Eltern über den Eltern-Link nicht an diese Aktion — auch nicht mit ihrem Code. Neue Aktionen starten immer geschlossen. Die Codes für die Eltern erzeugst du im Reiter „Kinder“.
     </p>
     <button class="btn ghost" id="avElternLinkKopierenBtn" style="width:100%; margin-bottom:14px;">🔗 Eltern-Link kopieren</button>
 
@@ -2181,6 +2181,16 @@
         <button class="btn ghost" id="k_fotoImportBtn">⬆ Foto-/Video-Einwilligung importieren</button>
         <input type="file" id="k_fotoImportFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;">
         <div id="k_fotoImportStatus" class="dp-hint" style="margin-top:8px;"></div>
+      </div>
+      <div class="card" id="kinderElternCodesCard" style="border-style:dashed; display:none;">
+        <div class="dp-hint" style="margin-top:0;">🔑 Eltern-Zugangscodes <span class="hilfe-knopf" data-hilfe="kinder_eltern_codes" title="Hilfe">?</span></div>
+        <p class="dp-hint" style="margin:2px 0 10px 0; text-align:left;">Jedes Kind bekommt einen eigenen Code. Eltern melden sich über den Eltern-Link mit Code und Geburtsdatum an. Die Codes werden <strong>nur einmal</strong> angezeigt – gleich als PDF (Zettel zum Verteilen) oder Excel (für die Serienmail) speichern.</p>
+        <div id="k_codes_stand" class="dp-hint" style="margin:0 0 8px 0;"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn" id="k_codes_fehlende_btn">Codes für alle Kinder ohne Code erzeugen</button>
+          <button class="btn ghost" id="k_codes_neu_btn">Neuen Code für angehakte Kinder</button>
+        </div>
+        <div id="k_codes_status" class="dp-hint" style="margin-top:8px;"></div>
       </div>
       <div id="kinderStatus" class="dp-hint"></div>
       <div style="margin:8px 0;"><button class="btn ghost" id="k_aktionslog_btn" style="display:none;">📋 Aktionsprotokoll anzeigen (wer hat was geändert)</button> <span class="hilfe-knopf" data-hilfe="kinder_aktionsprotokoll" title="Hilfe">?</span></div>
@@ -2556,7 +2566,7 @@
 
 <!-- ELTERN-ZUGANG: komplett eigenständige, schlanke Oberfläche.
      Zeigt niemals Programm/Personal/Gruppen — nur den Kalender und
-     ausschließlich das per Nachname+Geburtsdatum gefundene eigene Kind. -->
+     ausschließlich das eigene Kind (4.0.0: Anmeldung mit Code pro Kind + Geburtsdatum). -->
 <div class="shell" id="elternShell" style="display:none;">
   <div class="main" style="max-width:640px; margin:0 auto;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -2570,18 +2580,16 @@
 
     <!-- STUFE 1: Kind finden -->
     <div class="card" id="elternSearchStage">
-      <div class="dp-hint" style="margin-top:0;">Bitte den <strong>Nachnamen</strong> (ohne Vornamen) und das Geburtsdatum eures Kindes eingeben:</div>
-      <div class="add-row" style="grid-template-columns:1fr 160px auto; margin-top:10px;">
-        <input type="text" id="es_nachname" placeholder="Nachname des Kindes (nur Nachname)" autocomplete="off" aria-label="Nachname des Kindes, nur der Nachname">
-        <input type="date" id="es_geburtsdatum">
-        <button class="btn" id="es_submit">Suchen</button>
+      <div class="dp-hint" style="margin-top:0;">Bitte den <strong>Zugangscode</strong> vom Zettel des Jugendwerks und das <strong>Geburtsdatum</strong> eures Kindes eingeben:</div>
+      <div class="add-row es-code-zeile" style="margin-top:10px;">
+        <input type="text" id="es_code" placeholder="Code, z. B. ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" aria-label="Zugangscode vom Zettel des Jugendwerks" style="font-family:monospace; letter-spacing:1px;">
+        <input type="date" id="es_geburtsdatum" aria-label="Geburtsdatum des Kindes">
+        <button class="btn" id="es_submit">Anmelden</button>
       </div>
       <div class="err" id="es_error" style="margin-top:8px;"></div>
-      <div id="es_mehrdeutig" style="display:none; margin-top:14px;">
-        <div class="dp-hint" style="margin-top:0;">Es gibt mehrere Kinder mit diesem Nachnamen und Geburtsdatum (z.B. Geschwister) — bitte den Vornamen auswählen:</div>
-        <div id="es_mehrdeutig_liste" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
-      </div>
+      <p class="dp-hint" style="margin:10px 0 0 0; text-align:left;">Jedes Kind hat einen eigenen Code. Für Geschwister nach der Anmeldung auf „+ weiteres Kind“ tippen und den nächsten Code eingeben. Code verloren? Bitte beim Team melden – ihr bekommt einen neuen.</p>
       <button class="btn ghost" id="es_zurueck_btn" style="width:100%; margin-top:14px; display:none;">← Zurück zu meinen Kindern</button>
+      <a href="./" id="es_team_link" style="display:block; margin-top:12px; font-size:0.85rem; color:#7a7266;">Kein Elternteil? Zur Anmeldung für Team und Leitung</a>
     </div>
 
     <!-- STUFE 2: Daten des gefundenen Kindes -->

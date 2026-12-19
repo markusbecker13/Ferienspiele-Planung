@@ -757,3 +757,15 @@ details.ober-gruppe>summary:focus-visible{outline:3px solid #22272F;outline-offs
 #kwOverlay .kw-ab{display:block; font-size:0.75rem; color:#9a3b2b;}
 #kwOverlay .kw-hinweis{font-size:0.82rem; color:#7a7266; margin:10px 0 0 0;}
 @media print{#kwOverlay{display:none !important;}}
+
+/* 4.0.0: Dialog „Eltern-Codes erzeugt“ (eigene ID, damit Rückfragen darüber erscheinen) */
+#kCodesOverlay{position:fixed; inset:0; background:rgba(30,25,20,.55); z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px;}
+#kCodesOverlay .dlg{background:#fff; border-radius:14px; max-width:520px; width:100%; padding:20px; box-shadow:0 10px 40px rgba(0,0,0,.35); text-align:left; max-height:90vh; overflow:auto;}
+#kCodesOverlay .dlg-text{line-height:1.45; margin:0 0 12px 0; font-size:0.95rem; color:#2b2620;}
+#kCodesOverlay .dlg-knoepfe{display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;}
+#kCodesOverlay .k-code{font-family:monospace; font-size:1.05rem; letter-spacing:1px; white-space:nowrap;}
+@media print{#kCodesOverlay{display:none !important;}}
+/* 4.0.0: Eltern-Anmeldung – auf dem Handy untereinander (vorher lief die Zeile rechts aus dem Bild) */
+#elternSearchStage .es-code-zeile{grid-template-columns:1fr 160px auto;}
+#elternSearchStage .es-code-zeile > *{min-width:0; box-sizing:border-box;}
+@media (max-width:720px){ #elternSearchStage .es-code-zeile{grid-template-columns:1fr;} }
