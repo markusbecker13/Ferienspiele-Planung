@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90c';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-17-90d';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -310,6 +310,7 @@ async function betreteAktion(aktionId, aktionInfo){
   // zurückgesetzt: nachweiseCacheLoaded/globaleEinstellungenGeladen — diese
   // Daten sind aktionsübergreifend (Kartei-weit), bleiben also gültig.
   kinderGruppenBedarfCache = null;
+  kinderBedarfFehler = false;
   teamendeFreigeschaltetCache = null;
   alleAuswahlScreensAusblenden();
   document.getElementById('appShell').style.display = 'flex';
@@ -381,7 +382,7 @@ function dashboardKachelAktiv(key){
 const DASHBOARD_KACHEL_LABEL = {
   wetter: 'Wetter',
   krankmeldungen: 'Kranke Teamende heute',
-  kinder_pro_gruppe: 'Kinderanzahl pro Gruppe',
+  kinder_pro_gruppe: 'Angemeldete Kinder heute (pro Gruppe)',
   team_pro_gruppe: 'Teamendenanzahl pro Gruppe',
   teamende_freigeschaltet: 'Teamende (freigeschaltet)',
   foto_einwilligung: 'Foto-/Video-Einwilligung ungeklärt',
@@ -12075,50 +12076,36 @@ function renderDashboard(){
     grid.appendChild(kmCard);
   }
 
-  // Karte: Kinderanzahl pro Gruppe (tagesaktuell, aus dem Kinder-/Gruppen-Tab)
-  if(modulAktiv('gruppen') && dashboardKachelAktiv('kinder_pro_gruppe')){
+  // Karte (3.9.0): Angemeldete Kinder heute pro Gruppe (ohne Abgemeldete), Tipp öffnet die Wochenübersicht. Nur Zahlen.
+  if(modulAktiv('gruppen') && modulAktiv('kinder') && dashboardKachelAktiv('kinder_pro_gruppe')){
   const kiGrCard = document.createElement('div');
   kiGrCard.className = 'dash-card';
-  if(todayInfo){
-    if(kinderGruppenBedarfCache === null){
-      if(!kinderBedarfLoading){
-        kinderBedarfLoading = true;
-        ladeKinderGruppenBedarf().then(()=>{ kinderBedarfLoading = false; renderDashboard(); });
-      }
-      kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Kinderanzahl pro Gruppe</div><div class="dash-empty">Lade Kinderzahlen…</div>`;
-    } else {
-      const gnList = state.gruppenNamen || [];
-      const kinderProGruppe = kinderGruppenBedarfCache[todayInfo.week.id] || {};
-      const gesamt = gnList.reduce((sum,gn)=> sum + (kinderProGruppe[gn.name]||0), 0);
-
-      // Zusatzzeile: wie viele der heutigen Kinder sind vom Team bereits als
-      // anwesend bestätigt bzw. von den Eltern für heute abgemeldet worden.
-      // Nutzt denselben kinderCache, den ladeKinderGruppenBedarf() gerade
-      // mitbefüllt hat (kein zusätzlicher Abruf nötig).
-      let bestaetigtZeile = '';
-      if(kinderCache.kinder && kinderCache.kinder.length){
-        const kinderHeute = kinderCache.kinder.filter(k=>{
-          const wochenDesKindes = k.wochen || [];
-          return wochenDesKindes.length === 0 || wochenDesKindes.includes(todayInfo.week.id);
-        });
-        const bestaetigtHeute = kinderHeute.filter(k => ((k.anmeldungen||{})[todayInfo.day.id]||{}).bestaetigt).length;
-        const abgemeldetHeute = kinderHeute.filter(k => ((k.anmeldungen||{})[todayInfo.day.id]||{}).status === 'ab').length;
-        bestaetigtZeile = `<div class="dp-hint" style="margin-top:8px;">✓ ${bestaetigtHeute} von ${kinderHeute.length} heute vom Team bestätigt${abgemeldetHeute>0?` · ${abgemeldetHeute} abgemeldet`:''}</div>`;
-      }
-
-      kiGrCard.innerHTML = `
-        <div class="dash-num">${gesamt}</div>
-        <div class="dash-label">Kinderanzahl pro Gruppe (${escapeHtml(todayInfo.week.label)})</div>
-        ${gnList.length>0
-          ? '<ul>'+gnList.map(gn=>`<li>${escapeHtml(gn.name)}: ${kinderProGruppe[gn.name]||0}</li>`).join('')+'</ul>'
-          : '<div class="dash-empty">Noch keine Gruppen angelegt.</div>'}
-        ${bestaetigtZeile}
-      `;
-    }
-  } else {
-    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Kinderanzahl pro Gruppe</div><div class="dash-empty">Heute kein Ferienspiele-Tag.</div>`;
+  kiGrCard.id = 'dashKinderHeute';
+  if(kinderGruppenBedarfCache === null && !kinderBedarfLoading && !kinderBedarfFehler){
+    kinderBedarfLoading = true;
+    ladeKinderGruppenBedarf().then(()=>{ kinderBedarfLoading = false; renderDashboard(); });
   }
-  kiGrCard.addEventListener('click', ()=>switchToTab('gruppen'));
+  if(kinderBedarfFehler){
+    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Angemeldete Kinder heute</div><div class="dash-empty">Kinderdaten konnten nicht geladen werden.</div>`;
+  } else if(kinderGruppenBedarfCache === null){
+    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Angemeldete Kinder heute</div><div class="dash-empty">Lade Kinderzahlen…</div>`;
+  } else if(!todayInfo){
+    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Angemeldete Kinder heute</div><div class="dash-empty">Heute kein Ferienspiele-Tag.</div><div class="dp-hint" style="margin-top:8px;">Tippen für die Wochenübersicht</div>`;
+  } else {
+    const z = kinderTagZaehlen(todayInfo.week.id, todayInfo.day.id);
+    const kinderHeute = kinderInWoche(todayInfo.week.id);
+    const bestaetigtHeute = kinderHeute.filter(k => ((k.anmeldungen||{})[todayInfo.day.id]||{}).bestaetigt).length;
+    const zeile = (name, w)=>`<li>${escapeHtml(name)}: <strong>${w.da}</strong>${w.ab>0?` <span style="color:var(--ink-soft);">· ${w.ab} abgemeldet</span>`:''}</li>`;
+    const gruppenZeilen = z.gruppen.map(g=>zeile(g.name, g)).join('') + ((z.ohne.da+z.ohne.ab)>0 ? zeile('ohne Gruppe', z.ohne) : '');
+    kiGrCard.innerHTML = `
+      <div class="dash-num">${z.da}</div>
+      <div class="dash-label">Angemeldete Kinder heute (${escapeHtml(todayInfo.week.label)})</div>
+      ${gruppenZeilen ? '<ul>'+gruppenZeilen+'</ul>' : '<div class="dash-empty">Noch keine Kinder für diese Woche.</div>'}
+      <div class="dp-hint" style="margin-top:8px;">${z.ab>0?`${z.ab} heute abgemeldet · `:''}✓ ${bestaetigtHeute} von ${kinderHeute.length} vom Team bestätigt</div>
+      <div class="dp-hint" style="margin-top:4px;">Tippen für die Wochenübersicht</div>
+    `;
+  }
+  kiGrCard.addEventListener('click', ()=>{ if(!kinderBedarfFehler && kinderGruppenBedarfCache !== null) kinderWocheOeffnen(todayInfo ? todayInfo.week.id : kinderWocheStart()); });
   grid.appendChild(kiGrCard);
   }
 
@@ -12198,7 +12185,7 @@ function renderDashboard(){
     // Aktion deaktiviert ist, hier selbst anstoßen. kinderGruppenBedarfCache
     // (statt kinderCache.kinder.length) als Lade-Indikator, damit "0 Kinder
     // angelegt" nicht fälschlich als "noch am Laden" missverstanden wird.
-    if(kinderGruppenBedarfCache === null && !kinderBedarfLoading){
+    if(kinderGruppenBedarfCache === null && !kinderBedarfLoading && !kinderBedarfFehler){
       kinderBedarfLoading = true;
       ladeKinderGruppenBedarf().then(()=>{ kinderBedarfLoading = false; renderDashboard(); });
     }
@@ -12642,6 +12629,7 @@ document.getElementById('bedarf_speichern').addEventListener('click', async ()=>
 // kinderGruppenBedarfCache: { [weekId]: { [gruppenName]: anzahlKinder } }
 // wird beim Öffnen des Gruppen-Tabs neu geladen (siehe switchToTab)
 let kinderGruppenBedarfCache = null;
+let kinderBedarfFehler = false; // 3.9.0: Ladefehler merken (sonst lädt die Startseite endlos neu)
 
 async function ladeKinderGruppenBedarf(){
   const el = document.getElementById('gruppenBedarf');
@@ -12661,11 +12649,86 @@ async function ladeKinderGruppenBedarf(){
       });
     });
     kinderGruppenBedarfCache = zaehlung;
+    kinderBedarfFehler = false;
   }catch(e){
     kinderGruppenBedarfCache = null;
+    kinderBedarfFehler = true;
     console.error('Kinder-Gruppenzahlen konnten nicht geladen werden:', e);
   }
   renderGruppenBedarf();
+}
+
+// ===== 3.9.0: Angemeldete Kinder je Tag und Gruppe (nur Zahlen) =====
+// Ein Kind gehört zur Woche, wenn es für die Woche gebucht ist (wochen leer = alle Wochen).
+// Angemeldet = nicht für den Tag abgemeldet (status 'ab'). Gruppe = Zuordnung in dieser Woche.
+function kinderInWoche(weekId){
+  return ((kinderCache && kinderCache.kinder) || []).filter(k=>{
+    const w = k.wochen || [];
+    return w.length === 0 || w.includes(weekId);
+  });
+}
+function kinderTagZaehlen(weekId, dayId){
+  const gn = (state.gruppenNamen || []).map(g=>g.name);
+  const proGruppe = {}; gn.forEach(n=>{ proGruppe[n] = {da:0, ab:0}; });
+  const ohne = {da:0, ab:0}; let da = 0, ab = 0;
+  kinderInWoche(weekId).forEach(k=>{
+    const gruppe = (k.gruppen_zuordnung||{})[weekId];
+    const z = (gruppe && proGruppe[gruppe]) ? proGruppe[gruppe] : ohne;
+    if(((k.anmeldungen||{})[dayId]||{}).status === 'ab'){ z.ab++; ab++; } else { z.da++; da++; }
+  });
+  return { gruppen: gn.map(n=>({name:n, da:proGruppe[n].da, ab:proGruppe[n].ab})), ohne, da, ab };
+}
+function kinderWocheStart(){
+  const heute = todayIso();
+  const w = (state.weeks||[]).find(w=>(w.days||[]).some(d=>d.date && d.date >= heute));
+  return (w || (state.weeks||[])[0] || {}).id || null;
+}
+let kwVorherFokus = null;
+function kinderWocheTaste(ev){ if(ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); kinderWocheSchliessen(); } }
+function kinderWocheSchliessen(){
+  const ov = document.getElementById('kwOverlay'); if(ov) ov.remove();
+  document.removeEventListener('keydown', kinderWocheTaste, true);
+  const f = kwVorherFokus; kwVorherFokus = null;
+  if(f && typeof f.focus === 'function'){ try{ f.focus(); }catch(e){} }
+}
+function kinderWocheOeffnen(weekId){
+  const wochen = state.weeks || [];
+  let idx = wochen.findIndex(w=>w.id === weekId); if(idx < 0) idx = 0;
+  const alt = document.getElementById('kwOverlay'); if(alt) alt.remove();
+  if(!kwVorherFokus) kwVorherFokus = document.activeElement;
+  const ov = document.createElement('div');
+  ov.id = 'kwOverlay'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-labelledby','kwTitel');
+  const heute = todayIso();
+  const zeichne = ()=>{
+    const w = wochen[idx];
+    let tab = '';
+    if(!w){ tab = '<p class="dash-empty">Für diese Aktion sind keine Wochen angelegt.</p>'; }
+    else {
+      const tage = w.days || [];
+      const spalten = tage.map(d=>kinderTagZaehlen(w.id, d.id));
+      const kopf = '<tr><th>Gruppe</th>' + tage.map(d=>`<th class="${d.date===heute?'kw-heute':''}">${escapeHtml(d.weekday||'')}${d.date?'<br>'+escapeHtml(fmtDate(d.date)):''}</th>`).join('') + '</tr>';
+      const zelle = (wert, d)=>`<td class="${d.date===heute?'kw-heute':''}">${wert.da}${wert.ab>0?`<span class="kw-ab">${wert.ab} ab</span>`:''}</td>`;
+      const namen = (state.gruppenNamen||[]).map(g=>g.name);
+      let zeilen = namen.map((n,gi)=>'<tr><td>'+escapeHtml(n)+'</td>'+spalten.map((s,ti)=>zelle(s.gruppen[gi], tage[ti])).join('')+'</tr>').join('');
+      if(spalten.some(s=>s.ohne.da+s.ohne.ab>0)) zeilen += '<tr><td>ohne Gruppe</td>'+spalten.map((s,ti)=>zelle(s.ohne, tage[ti])).join('')+'</tr>';
+      zeilen += '<tr class="kw-summe"><td>Summe</td>'+spalten.map((s,ti)=>zelle({da:s.da, ab:s.ab}, tage[ti])).join('')+'</tr>';
+      tab = tage.length ? `<div class="kw-tab"><table>${kopf}${zeilen}</table></div>` : '<p class="dash-empty">Diese Woche hat keine Tage.</p>';
+    }
+    ov.innerHTML = `<div class="dlg"><div class="kw-kopf"><h3 id="kwTitel">Angemeldete Kinder je Tag und Gruppe</h3><button type="button" class="kw-x" id="kwSchliessenX" aria-label="Schließen">✕</button></div>
+      <div class="kw-nav"><button type="button" class="btn ghost" id="kwZurueck" aria-label="Vorherige Woche" ${idx<=0?'disabled':''}>‹</button><span class="kw-woche">${escapeHtml(w?w.label:'')}</span><button type="button" class="btn ghost" id="kwVor" aria-label="Nächste Woche" ${idx>=wochen.length-1?'disabled':''}>›</button></div>
+      ${tab}
+      <p class="kw-hinweis">Zahl = angemeldet (nicht abgemeldet). „ab“ = für den Tag abgemeldet. Nur Zahlen, keine Namen. Grundlage: Reiter „Kinder“ (gebuchte Wochen, Gruppen, Abmeldungen).</p>
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;"><button type="button" class="btn" id="kwSchliessen">Schließen</button></div></div>`;
+  };
+  zeichne();
+  ov.addEventListener('click', ev=>{
+    if(ev.target === ov || ev.target.closest('#kwSchliessenX') || ev.target.closest('#kwSchliessen')){ kinderWocheSchliessen(); return; }
+    if(ev.target.closest('#kwZurueck') && idx>0){ idx--; zeichne(); return; }
+    if(ev.target.closest('#kwVor') && idx<wochen.length-1){ idx++; zeichne(); return; }
+  });
+  document.body.appendChild(ov);
+  document.addEventListener('keydown', kinderWocheTaste, true);
+  const x = document.getElementById('kwSchliessenX'); if(x) x.focus();
 }
 
 function renderGruppenBedarf(){
@@ -22374,10 +22437,10 @@ document.getElementById('ec_save').addEventListener('click', async ()=>{
 // ================================================================
 const ANLEITUNG_DATEN = {
   start: { titel: 'Start (Übersicht)', modul: null, adminOnly: false, html: `
-    <p>Die Startseite beim Öffnen einer Aktion, aus Kacheln aufgebaut: Datum heute, Wetter für die nächsten Aktionstage, automatische Konflikt-Prüfung (z.B. Person einer Gruppe zugeordnet, aber kein Einsatztag), Kinder- und Teamendenanzahl pro Gruppe, offene Einkäufe, offene Materialpunkte und To-Dos heute. Nur für Admin zusätzlich: kranke Teamende heute, freigeschaltete Teamende, Kinder ohne geklärte Foto-/Video-Erlaubnis (mindestens ein Foto-Zweck oder Video offen), fehlende/ablaufende Nachweise und die letzten Änderungen im Team.</p>
+    <p>Die Startseite beim Öffnen einer Aktion, aus Kacheln aufgebaut: Datum heute, Wetter für die nächsten Aktionstage, automatische Konflikt-Prüfung (z.B. Person einer Gruppe zugeordnet, aber kein Einsatztag), angemeldete Kinder heute pro Gruppe (ohne Abgemeldete; Tipp darauf öffnet die Wochenübersicht Tage × Gruppen, nur Zahlen), Teamendenanzahl pro Gruppe, offene Einkäufe, offene Materialpunkte und To-Dos heute. Nur für Admin zusätzlich: kranke Teamende heute, freigeschaltete Teamende, Kinder ohne geklärte Foto-/Video-Erlaubnis (mindestens ein Foto-Zweck oder Video offen), fehlende/ablaufende Nachweise und die letzten Änderungen im Team.</p>
     <p>Admin kann einzelne Kacheln unter „Aktion verwalten → Sichtbar &amp; Zugang → Kacheln auf der Startseite" ausblenden. Die Betreuungsschlüssel-Warnung steht nicht hier, sondern in der Tagesübersicht im Reiter „Kinder".</p>
     <p>Falls hinterlegt (Admin unter „Aktion verwalten"): eine zweite Zeile „📅 Offiziell: …" mit dem offiziellen Beginn/Ende der Aktion — unabhängig vom Arbeitszeitraum, der den Verwaltungs-Kalender füllt (z.B. wenn das Team schon einen Tag vorher zum Aufbau anreist). Aktuell nur hier innerhalb der Aktion sichtbar.</p>
-    <p>Auf jede Kachel klicken springt direkt in den passenden Reiter.</p>` },
+    <p>Auf jede Kachel klicken springt direkt in den passenden Reiter; die Kachel „Angemeldete Kinder heute“ öffnet stattdessen die Wochenübersicht.</p>` },
 
   programm: { titel: 'Programm', modul: 'programm', adminOnly: false, html: `
     <p>1. Woche wählen (oben) → 2. Tag wählen (Mo–Fr) → 3. Unten Uhrzeit, Titel, Ort, Verantwortliche eintragen, „+ Hinzufügen".</p>

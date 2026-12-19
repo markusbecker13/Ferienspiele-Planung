@@ -738,3 +738,22 @@ details.ober-gruppe>summary:focus-visible{outline:3px solid #22272F;outline-offs
 #tvOverlay .tv-mail{background:#fff; border:1px solid #e5ddd0; border-radius:8px; padding:10px 12px; font-size:0.9rem;}
 #tvOverlay .tv-mail-betreff{font-weight:700; padding-bottom:6px; margin-bottom:8px; border-bottom:1px solid #eee;}
 #tvOverlay .tv-mail-text{white-space:pre-wrap; line-height:1.45;}
+
+/* 3.9.0: Wochenübersicht angemeldete Kinder */
+#kwOverlay{position:fixed; inset:0; background:rgba(30,25,20,.55); z-index:100001; display:flex; align-items:center; justify-content:center; padding:12px;}
+#kwOverlay .dlg{background:#fff; border-radius:14px; max-width:720px; width:100%; padding:16px; box-shadow:0 10px 40px rgba(0,0,0,.35); text-align:left; max-height:92vh; overflow:auto; box-sizing:border-box;}
+#kwOverlay .kw-kopf{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+#kwOverlay .kw-kopf h3{flex:1; margin:0; font-size:1rem; line-height:1.35; color:#2b2620; min-width:0;}
+#kwOverlay .kw-x{background:none; border:0; font-size:1.3rem; line-height:1; cursor:pointer; padding:2px 6px; color:#2b2620;}
+#kwOverlay .kw-nav{display:flex; align-items:center; gap:6px; margin:8px 0;}
+#kwOverlay .kw-nav .btn{width:auto; padding:6px 12px;}
+#kwOverlay .kw-woche{flex:1; text-align:center; font-weight:600;}
+#kwOverlay .kw-tab{overflow-x:auto;}
+#kwOverlay table{border-collapse:collapse; width:100%; font-size:0.88rem;}
+#kwOverlay th,#kwOverlay td{border:1px solid #e5ddd0; padding:6px 8px; text-align:center; white-space:nowrap;}
+#kwOverlay th:first-child,#kwOverlay td:first-child{text-align:left; position:sticky; left:0; background:#fff;}
+#kwOverlay tr.kw-summe td{font-weight:700; background:#faf7f0;}
+#kwOverlay .kw-heute{background:#fff3d6 !important;}
+#kwOverlay .kw-ab{display:block; font-size:0.75rem; color:#9a3b2b;}
+#kwOverlay .kw-hinweis{font-size:0.82rem; color:#7a7266; margin:10px 0 0 0;}
+@media print{#kwOverlay{display:none !important;}}
