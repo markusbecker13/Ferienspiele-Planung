@@ -2,17 +2,20 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-19-90e';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-19-90f';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.10.0';
+window.APP_VERSIONEN.anzeige = '3.10.1';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '3.10.1', kennung: '90f', datum: '2026-12-19', punkte: [
+    ['behoben', 'Sitzung l\u00f6schen entfernt jetzt auch ihre PDFs (Tagesordnung, Protokoll). Bisher blieben sie im Speicher liegen.'],
+  ] },
   { version: '3.10.0', kennung: '90e', datum: '2026-12-19', punkte: [
     ['neu', 'Verwaltung \u2192 E-Mail: \u201eE-Mail an Personen schreiben\u201c. Teamende (mit Adresse und H\u00e4kchen \u201eBenachrichtigungen\u201c) und Mitglieder ausw\u00e4hlen, Text aus einer Vorlage \u00fcbernehmen, bis zu 3 Anh\u00e4nge (zusammen 8 MB). Anh\u00e4nge werden nur verschickt, nicht gespeichert. Im Protokoll steht nur die Zahl der Empf\u00e4nger.'],
     ['neu', 'Sitzungen: Beim Versand von Einladung bzw. Protokoll kann das schon hochgeladene PDF (Tagesordnung bzw. Protokoll) angeh\u00e4ngt werden.'],

@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-19-90e';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-19-90f';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -8953,7 +8953,7 @@ async function ladeSitzungenListe(){
     btn.addEventListener('click', async ()=>{
       const s = sitzSitzungenCache.find(x=>x.id===btn.dataset.id);
       if(!s) return;
-      if(!(await bestaetigen(`Sitzung "${s.titel}" wirklich löschen?`))) return;
+      if(!(await bestaetigen(`Sitzung "${s.titel}" wirklich löschen?${(s.tagesordnung_pdf_dateiname||s.protokoll_pdf_dateiname)?' Die PDFs (Tagesordnung/Protokoll) werden mitgelöscht.':''} Das lässt sich nicht rückgängig machen.`, {ok:'Löschen', gefahr:true}))) return;
       try{
         await epCallOhneAktion({action:'admin_sitzung_loeschen', pass: currentAuthPass, id: s.id});
         await ladeSitzungenListe();
