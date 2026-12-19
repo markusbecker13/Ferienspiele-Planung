@@ -2,17 +2,22 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-19-910';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-20-911';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '4.0.0';
+window.APP_VERSIONEN.anzeige = '4.1.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '4.1.0', kennung: '911', datum: '2026-12-20', punkte: [
+    ['ge\u00e4ndert', 'NEU-Markierungen (gelb hinterlegt) verschwinden beim Antippen des Eintrags; das gelbe Banner z\u00e4hlt mit und verschwindet, wenn alles gesehen ist. Eigene \u00c4nderungen werden nicht mehr als NEU markiert.'],
+    ['neu', 'Einkaufsliste: Steht derselbe Artikel schon offen auf der Liste, fragt die App vor dem Hinzuf\u00fcgen nach (Gro\u00df-/Kleinschreibung und Leerzeichen egal).'],
+    ['ge\u00e4ndert', 'R\u00fcckg\u00e4ngig-Hinweis hat ein \u2715 zum sofortigen Schlie\u00dfen.'],
+  ] },
   { version: '4.0.0', kennung: '910', datum: '2026-12-19', punkte: [
     ['ge\u00e4ndert', 'Eltern-Zugang neu: Jedes Kind hat einen eigenen Zugangscode. Eltern melden sich \u00fcber den Eltern-Link mit Code und Geburtsdatum an. Das gemeinsame Eltern-Passwort und die Suche nach Nachname + Geburtsdatum gibt es nicht mehr. Wer schon angemeldet war, muss sich einmal mit dem Code neu anmelden.'],
     ['neu', 'Kinder (nur Admins): Karte \u201eEltern-Zugangscodes\u201c und Spalte \u201eEltern-Code\u201c. Codes f\u00fcr alle Kinder ohne Code erzeugen oder f\u00fcr angehakte Kinder neu vergeben (der alte gilt dann sofort nicht mehr). Die Codes werden nur einmal angezeigt: als PDF (ein Zettel pro Kind) oder Excel (f\u00fcr die Serienmail).'],

@@ -228,6 +228,12 @@
   }
   .undo-toast .btn.ghost{color:#fff; border-color:#fff;}
   .undo-toast .btn.ghost:hover{background:rgba(255,255,255,0.15);}
+  /* 4.1.0: Rückgängig-Hinweis direkt schließen */
+  .undo-toast .undo-zu{background:transparent; border:none; color:#fff; font-size:1.1rem; line-height:1; min-width:36px; min-height:36px; border-radius:8px; cursor:pointer; padding:0;}
+  .undo-toast .undo-zu:hover{background:rgba(255,255,255,0.15);}
+  .undo-toast .undo-zu:focus-visible{outline:2px solid #fff; outline-offset:2px;}
+  /* 4.1.0: NEU-Markierung verschwindet beim Antippen */
+  [data-neu-id]{cursor:pointer;}
 
   .dash-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-bottom:14px;}
   .dash-card{

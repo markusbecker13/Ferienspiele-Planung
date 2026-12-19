@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-19-910';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-20-911';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -11305,14 +11305,64 @@ async function loadState(){
     lastSeenTs = parseInt(storedLastSeen, 10);
   }
 
-  const newChanges = state.changelog.filter(changelogVisibleToRole).filter(c=>c.ts > lastSeenTs).sort((a,b)=>b.ts-a.ts);
-  newIds = new Set(newChanges.map(c=>c.refId).filter(Boolean));
-  renderBanner(newChanges);
+  neueAenderungenAnzeigen();
 
   renderAll();
   setStatus('Bereit — Daten werden im Team geteilt.');
   startRealtime();
 }
+
+// ---------- 4.1.0: NEU-Markierungen ----------
+// Gesehen pro Eintrag (refId -> Zeitpunkt) und eigene Änderungen (Änderungs-ID) merkt sich
+// nur dieser Browser; beides wird nach 60 Tagen aufgeräumt.
+const NEU_GESEHEN_KEY = 'neuGesehenV1';
+const EIGENE_AENDERUNGEN_KEY = 'eigeneAenderungenV1';
+const NEU_AUFBEWAHREN_MS = 60 * 24 * 3600 * 1000;
+function neuMapLesen(key){
+  try{ const o = JSON.parse(localStorage.getItem(key) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; }
+}
+function neuMapSchreiben(key, map){
+  const grenze = Date.now() - NEU_AUFBEWAHREN_MS;
+  Object.keys(map).forEach(k=>{ if(!(map[k] > grenze)) delete map[k]; });
+  try{ localStorage.setItem(key, JSON.stringify(map)); }catch(e){}
+}
+function eigeneAenderungMerken(id){
+  if(!id) return;
+  const m = neuMapLesen(EIGENE_AENDERUNGEN_KEY); m[id] = Date.now(); neuMapSchreiben(EIGENE_AENDERUNGEN_KEY, m);
+}
+// Welche Änderungen sind für dieses Gerät neu? (nach "Als gelesen markieren", nicht eigene,
+// nicht schon angetippt)
+function neueAenderungenBerechnen(){
+  const gesehen = neuMapLesen(NEU_GESEHEN_KEY);
+  const eigene = neuMapLesen(EIGENE_AENDERUNGEN_KEY);
+  return (state.changelog || []).filter(changelogVisibleToRole)
+    .filter(c=>c.ts > lastSeenTs)
+    .filter(c=>!eigene[c.id])
+    .filter(c=>!(c.refId && gesehen[c.refId] >= c.ts))
+    .sort((x,y)=>y.ts-x.ts);
+}
+function neueAenderungenAnzeigen(){
+  const neu = neueAenderungenBerechnen();
+  newIds = new Set(neu.map(c=>c.refId).filter(Boolean));
+  renderBanner(neu);
+}
+// Antippen eines NEU-Eintrags: nur dieser Eintrag gilt als gesehen.
+function neuAlsGesehenMarkieren(refId){
+  if(!refId) return;
+  const m = neuMapLesen(NEU_GESEHEN_KEY); m[refId] = Date.now(); neuMapSchreiben(NEU_GESEHEN_KEY, m);
+  newIds.delete(refId);
+  document.querySelectorAll('[data-neu-id]').forEach(el=>{
+    if(el.dataset.neuId !== refId) return;
+    el.classList.remove('is-new');
+    el.querySelectorAll('.badge-new').forEach(x=>x.remove());
+    delete el.dataset.neuId;
+  });
+  renderBanner(neueAenderungenBerechnen());
+}
+document.addEventListener('click', (e)=>{
+  const el = e.target && e.target.closest ? e.target.closest('[data-neu-id]') : null;
+  if(el) neuAlsGesehenMarkieren(el.dataset.neuId);
+});
 
 // renderBanner: baut das gelbe "X Änderungen"-Banner samt Gelesen-Button
 function renderBanner(changes){
@@ -11415,6 +11465,7 @@ async function commit(mutator, area, summary, refId, alsUser){
     base.changelog.push({id:changeId, ts:Date.now(), user: alsUser || myName || 'Teammitglied', area, summary, refId: refId||null});
     lastLocalSaveTs = Date.now();
     await supaUpdate(base);
+    eigeneAenderungMerken(changeId); // 4.1.0: eigene Änderung nie als NEU
     state = base;
     setStatus('Gespeichert · geteilt mit dem Team');
 
@@ -11457,8 +11508,15 @@ function showUndoToast(summary, changedKeys, undoSnapshot){
   el.innerHTML = `
     <span>„${escapeHtml(summary)}“ gespeichert.</span>
     <button class="btn ghost" id="undoBtn">Rückgängig</button>
+    <button type="button" class="undo-zu" id="undoZuBtn" aria-label="Hinweis schließen" title="Schließen">✕</button>
   `;
   document.getElementById('undoBtn').addEventListener('click', ()=>undoLastChange(summary, changedKeys, undoSnapshot));
+  // 4.1.0: sofort schließen (Rückgängig ist danach nicht mehr möglich)
+  document.getElementById('undoZuBtn').addEventListener('click', ()=>{
+    if(undoToastTimer) clearTimeout(undoToastTimer);
+    undoToastTimer = null;
+    el.style.display = 'none'; el.innerHTML = '';
+  });
   undoToastTimer = setTimeout(()=>{ el.style.display='none'; el.innerHTML=''; }, 12000);
 }
 
@@ -11475,9 +11533,11 @@ async function undoLastChange(summary, changedKeys, undoSnapshot){
     if(!base) base = JSON.parse(JSON.stringify(state));
     changedKeys.forEach(k=>{ base[k] = undoSnapshot[k]; });
     if(!Array.isArray(base.changelog)) base.changelog = [];
-    base.changelog.push({id:cid(), ts:Date.now(), user: myName || 'Teammitglied', area:'System', summary:`Rückgängig gemacht: „${summary}“`, refId:null});
+    const undoChangeId = cid();
+    base.changelog.push({id:undoChangeId, ts:Date.now(), user: myName || 'Teammitglied', area:'System', summary:`Rückgängig gemacht: „${summary}“`, refId:null});
     lastLocalSaveTs = Date.now();
     await supaUpdate(base);
+    eigeneAenderungMerken(undoChangeId);
     state = base;
     setStatus('Rückgängig gemacht');
     renderAll();
@@ -11606,9 +11666,7 @@ async function refreshFromRemote(){
   if(typeof state.kinderProTeamende !== 'number' || state.kinderProTeamende <= 0) state.kinderProTeamende = 8;
   if(typeof state.fzIntervallJahre !== 'number' || state.fzIntervallJahre <= 0) state.fzIntervallJahre = 5;
   if(typeof state.ersteHilfeIntervallJahre !== 'number' || state.ersteHilfeIntervallJahre <= 0) state.ersteHilfeIntervallJahre = 2;
-    const newChanges = state.changelog.filter(changelogVisibleToRole).filter(x=>x.ts > lastSeenTs).sort((x,y)=>y.ts-x.ts);
-    newIds = new Set(newChanges.map(x=>x.refId).filter(Boolean));
-    renderBanner(newChanges);
+    neueAenderungenAnzeigen();
     renderAll();
     setStatus('Aktualisiert · Änderung aus dem Team übernommen');
     return true;
@@ -12464,6 +12522,7 @@ function renderProgramm(){
   sorted.forEach(a=>{
     const card = document.createElement('div');
     card.className='card'+(newIds.has(a.id)?' is-new':'');
+    if(newIds.has(a.id)) card.dataset.neuId = a.id;
     card.innerHTML = `
       <div class="card-head">
         <div>
@@ -12882,7 +12941,7 @@ function renderGruppen(){
   const tbody = document.createElement('tbody');
   state.gruppen.forEach(g=>{
     const tr = document.createElement('tr');
-    if(newIds.has(g.id)) tr.className = 'is-new';
+    if(newIds.has(g.id)){ tr.className = 'is-new'; tr.dataset.neuId = g.id; }
     const isLegacy = !g.zuordnung && (g.betreuer || g.kap || Array.isArray(g.gr) || Array.isArray(g.wo));
     let weekCells = '';
     if(isLegacy){
@@ -16802,7 +16861,7 @@ function renderPersonalTabelle(list, gefiltertesPersonal, dayLookup, vorherigerS
   const tbody = document.createElement('tbody');
   gefiltertesPersonal.forEach(p=>{
     const tr = document.createElement('tr');
-    if(newIds.has(p.id)) tr.className = 'is-new';
+    if(newIds.has(p.id)){ tr.className = 'is-new'; tr.dataset.neuId = p.id; }
     const felder = baueTeamendenFelder(p, dayLookup);
     const dayCells = Array.isArray(p.einsatzTage)
       ? `<td class="pe-tage-cell">${felder.tageInner}</td>`
@@ -16888,6 +16947,7 @@ function renderPersonalKacheln(list, gefiltertesPersonal, dayLookup){
     } else {
       const kachel = document.createElement('div');
       kachel.className = 'pe-kachel' + (newIds.has(p.id) ? ' is-new' : '');
+      if(newIds.has(p.id)) kachel.dataset.neuId = p.id;
       const ampelFarbe = felder.anzahlTageP===0 ? 'var(--ink-soft)' : (felder.ausgezahltWert ? '#3E8E4A' : '#C98A1F');
       const ampelTitel = felder.anzahlTageP===0 ? 'Keine Einsatztage' : (felder.ausgezahltWert ? 'Ausgezahlt' : 'Noch nicht ausgezahlt');
       kachel.innerHTML = `
@@ -17121,7 +17181,7 @@ function renderEinkauf(){
     const row = document.createElement('label');
     const dateHint = (e.done && e.date) ? `<span style="color:var(--ink-soft); font-size:0.78rem; margin-left:6px;">(${fmtDateFull(e.date)})</span>` : '';
     row.innerHTML = `<input type="checkbox" ${e.done?'checked':''}> <span class="${e.done?'done':''}">${escapeHtml(e.text)}</span>${dateHint}${newIds.has(e.id)?'<span class="badge-new">NEU</span>':''} <button class="del" style="margin-left:auto;">✕</button>`;
-    if(newIds.has(e.id)) row.className = 'is-new';
+    if(newIds.has(e.id)){ row.className = 'is-new'; row.dataset.neuId = e.id; }
     // Abhaken: erledigt / offen umschalten
     row.querySelector('input').addEventListener('change', async (ev)=>{
       const checked = ev.target.checked;
@@ -17200,6 +17260,14 @@ document.getElementById('ek_add').addEventListener('click', async ()=>{
   const date = document.getElementById('ek_date').value;
   const text = document.getElementById('ek_text').value.trim();
   if(!text) return;
+  // 4.1.0: gleicher Artikel schon offen auf der Liste? (Groß-/Kleinschreibung, Leerzeichen egal)
+  const norm = s => String(s||'').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
+  const doppelt = (state.einkauf || []).find(x=>!x.done && norm(x.text) === norm(text));
+  if(doppelt){
+    const wann = doppelt.date ? `${isoWeekdayShort(doppelt.date)}, ${fmtDateFull(doppelt.date)}` : 'ohne Datum';
+    const ok = await bestaetigen(`„${doppelt.text}“ steht schon offen auf der Einkaufsliste (${wann}).\n\nTrotzdem noch einmal hinzufügen?`, {ok: 'Trotzdem hinzufügen', abbrechen: 'Abbrechen'});
+    if(!ok){ document.getElementById('ek_text').focus(); return; }
+  }
   const newItem = {id:cid(), date, text, done:false};
   await commit(s=>{
     if(!Array.isArray(s.einkauf)) s.einkauf = [];
@@ -17231,6 +17299,7 @@ function renderMaterial(){
     const row = document.createElement('label');
     row.innerHTML = `<input type="checkbox" ${m.done?'checked':''}> <span class="${m.done?'done':''}">${escapeHtml(m.text)}</span>${newIds.has(m.id)?'<span class="badge-new">NEU</span>':''} <button class="del" style="margin-left:auto;" data-id="${m.id}">✕</button>`;
     row.className = newIds.has(m.id) ? 'is-new' : '';
+    if(newIds.has(m.id)) row.dataset.neuId = m.id;
     row.querySelector('input').addEventListener('change', async (e)=>{
       const checked = e.target.checked;
       await commit(s=>{
@@ -18140,7 +18209,7 @@ function renderTodos(){
     const adminTag = (isAdmin() && t.visibility==='admin') ? '<span class="tag" style="margin-left:6px;">Nur Admin</span>' : '';
     const doneDateHint = (t.done && t.date) ? `<span style="color:var(--ink-soft); font-size:0.78rem; margin-left:6px;">(${fmtDateFull(t.date)})</span>` : '';
     row.innerHTML = `<input type="checkbox" ${t.done?'checked':''}> <span class="${t.done?'done':''}">${escapeHtml(t.text)}</span>${adminTag}${doneDateHint}${newIds.has(t.id)?'<span class="badge-new">NEU</span>':''}<input type="date" class="todo-move-date" value="${t.date||''}" title="Auf einen anderen Tag verschieben (leer = ohne Datum)" style="margin-left:auto;"><button class="del">✕</button>`;
-    if(newIds.has(t.id)) row.className = 'is-new';
+    if(newIds.has(t.id)){ row.className = 'is-new'; row.dataset.neuId = t.id; }
     row.querySelector('input[type="checkbox"]').addEventListener('change', async (e)=>{
       const checked = e.target.checked;
       await commit(s=>{
@@ -22905,7 +22974,7 @@ const ANLEITUNG_DATEN = {
 
   material: { titel: 'Material', modul: 'material', adminOnly: false, html: `<p>Einfache Checkliste zum Abhaken beim Packen. Text eintragen, „+ Hinzufügen", Häkchen zum Abhaken, ✕ zum Löschen.</p>` },
 
-  einkauf: { titel: 'Einkaufsliste', modul: 'einkauf', adminOnly: false, html: `<p>Wie Material, aber mit Datum — Einträge werden automatisch nach Tag gruppiert, heutiger Tag ist rot hervorgehoben.</p>` },
+  einkauf: { titel: 'Einkaufsliste', modul: 'einkauf', adminOnly: false, html: `<p>Wie Material, aber mit Datum — Einträge werden automatisch nach Tag gruppiert, heutiger Tag ist rot hervorgehoben.</p><p>Steht ein Artikel schon offen auf der Liste (egal an welchem Tag), fragt die App vor dem Hinzufügen nach (seit 4.1.0). Groß-/Kleinschreibung und Leerzeichen spielen dabei keine Rolle.</p>` },
 
   verlauf: { titel: 'Verlauf', modul: 'verlauf', adminOnly: true, html: `<p>Das komplette, unbegrenzt aufbewahrte Änderungsprotokoll für Programm/Gruppen/Personal/Material/Einkauf/System. Filterbar nach Person, Bereich und Zeitraum.</p>` },
 
