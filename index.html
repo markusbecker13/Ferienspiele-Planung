@@ -14,7 +14,7 @@
 <!-- F12 (2.7.1): Sicherheitsregeln fuer den Browser. GitHub Pages kann keine Header setzen, daher als meta. Neue externe Adressen hier eintragen, sonst blockiert der Browser sie. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://qfgqmznpgnluocpxwrgh.supabase.co https://api.open-meteo.com; frame-src 'self' blob: https://qfgqmznpgnluocpxwrgh.supabase.co; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="2026-12-16-8zu">
+<meta name="app-version" content="2026-12-20-911">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>AWO Jugendwerk Erftstadt</title>
@@ -180,6 +180,7 @@
         <button class="btn ghost" id="startEntwicklungBtn" style="width:100%; box-sizing:border-box; padding:22px 8px; display:flex; flex-direction:column; align-items:center; gap:8px;">
           <span style="font-size:1.8rem;">🛠️</span>
           <span>Entwicklung APP</span>
+          <span id="startEntwicklungBadge" class="kd-badge kd-rot" style="display:none;" aria-live="polite"></span>
         </button>
         <span class="hilfe-knopf" data-hilfe="entwicklung_app" title="Hilfe" style="position:absolute; top:6px; right:6px;">?</span>
       </div>
@@ -484,6 +485,7 @@
       <label for="meldungText">Was möchtest du mitteilen?</label>
       <textarea id="meldungText" rows="8" maxlength="4000" style="width:100%; box-sizing:border-box;" placeholder="Was ist passiert, wo und wann ungefähr, was wäre hilfreich?"></textarea>
       <p class="dp-hint" style="margin:4px 0 10px 0;">Bitte <strong>keine Namen</strong> von Kindern, Eltern oder Kolleginnen und Kollegen und keine Telefonnummern oder E-Mail-Adressen. Beschreibe die Situation, nicht die Person.</p>
+      <p class="dp-hint" id="meldungAdminHinweis" style="display:none; margin:0 0 10px 0; background:#fff7e0; border:1px solid #f0d58a; border-radius:8px; padding:8px 10px;">Du meldest als Admin. <strong>Anonym</strong> heißt auch hier: Die App speichert keinen Absender. Bei nur vier Admins können die anderen aber oft ahnen, von wem eine Meldung kommt.</p>
       <div id="meldungArtBereich" style="border:1px solid #e5ddd0; border-radius:10px; padding:10px 12px; margin:0 0 10px 0;">
         <label style="display:block; margin:0 0 6px 0;"><input type="radio" name="meldungArt" id="meldungArtAnonym" value="anonym" checked> <strong>Anonym</strong></label>
         <p class="dp-hint" style="margin:0 0 10px 22px;">Niemand sieht, von wem die Meldung kommt: kein Name, keine Uhrzeit, kein Code. Du bekommst deshalb auch keine Antwort.</p>
@@ -526,6 +528,7 @@
     <div id="allgInfoListe" style="text-align:left; margin:10px 0;">Lädt…</div>
     <div id="allgInfoNeuBereich" style="display:none; margin-bottom:14px;">
       <textarea id="allgInfoText" rows="3" style="width:100%; font-family:inherit; font-size:inherit; padding:8px; border:1px solid #e5ddd0; border-radius:6px; box-sizing:border-box; resize:vertical;" placeholder="Neue Info eintragen…"></textarea>
+      <button class="btn ghost" type="button" id="allgInfoVorschauBtn" style="width:100%; margin-top:6px;">👁 Vorschau für das Team</button>
       <button class="btn ghost" id="allgInfoAnlegenBtn" style="width:100%; margin-top:6px;">Info hinzufügen</button>
     </div>
 
@@ -974,6 +977,7 @@
         <label for="vwKrisenText" style="display:block; margin:6px 0 4px 0; font-size:0.85rem; color:#7a7266;">Kurztext für das Team (was ist los, was gilt jetzt?)</label>
         <textarea id="vwKrisenText" rows="3" maxlength="500" style="width:100%; box-sizing:border-box;"></textarea>
         <p style="font-size:0.8rem; color:#7a7266; margin:4px 0 8px 0;">Solange der Krisenmodus an ist, sehen alle Teamenden oben ein rotes Banner mit diesem Text. Keine Namen oder Angaben zu einzelnen Personen eintragen.</p>
+        <button class="btn ghost" type="button" id="vwKrisenVorschauBtn" style="width:100%; margin:0 0 8px 0;">👁 Vorschau für das Team</button>
         <div class="err" id="vwKrisenError" role="alert"></div>
         <div style="display:flex; gap:8px;">
           <button class="btn" type="button" id="vwKrisenAnBtn" style="flex:1; background:#b42318; border-color:#b42318; color:#fff;">Einschalten / Text aktualisieren</button>
@@ -993,14 +997,23 @@
     <!-- Unterbereich: Meldungen von Teamenden (anonym oder mit Namen) -->
     <div id="vwMeldungenView" style="display:none; text-align:left;">
       <h2 style="text-align:center;">📣 Meldungen</h2>
-      <p style="color:#7a7266;">Meldungen der Teamenden an die Leitung. <strong>Anonyme</strong> Meldungen haben keinen Absender und keinen Rückkanal. Alle Admins lesen alles. Bitte nichts davon weitergeben, was auf eine Person schließen lässt.</p>
-      <div style="display:flex; gap:8px; align-items:center; margin:0 0 8px 0;">
+      <p style="color:#7a7266;">Meldungen der Teamenden und der Admins an die Leitung. <strong>Anonyme</strong> Meldungen haben keinen Absender und keinen Rückkanal. Alle Admins lesen alles. Bitte nichts davon weitergeben, was auf eine Person schließen lässt.</p>
+      <button class="btn" type="button" id="vwMeldungSelbstBtn" style="width:100%; margin:0 0 10px 0; display:none;">📣 Selbst etwas melden</button>
+      <div style="display:flex; gap:8px; align-items:center; margin:0 0 8px 0; flex-wrap:wrap;">
         <label for="vwMeldungenFilter" style="margin:0;">Anzeigen:</label>
         <select id="vwMeldungenFilter" style="flex:1;">
           <option value="offen">Offen (neu und in Bearbeitung)</option>
           <option value="neu">Nur neue</option>
           <option value="erledigt">Erledigt</option>
           <option value="alle">Alle</option>
+        </select>
+        <label for="vwMeldungenPrioFilter" style="margin:0;">Priorität:</label>
+        <select id="vwMeldungenPrioFilter" style="flex:1;">
+          <option value="">Alle</option>
+          <option value="hoch">Hoch</option>
+          <option value="mittel">Mittel</option>
+          <option value="niedrig">Niedrig</option>
+          <option value="__keine">Nicht eingestuft</option>
         </select>
       </div>
       <div class="dp-hint" id="vwMeldungenStatus"></div>
@@ -1105,6 +1118,7 @@
     <div id="vwEmailView" style="display:none;">
       <h2>📧 E-Mail</h2>
       <p style="color:#7a7266;">Aktionsübergreifend — Rahmen und Textbausteine für Benachrichtigungs-E-Mails.</p>
+      <div class="card" id="fmKarte" style="text-align:left;"></div>
       <div class="card" style="border-style:dashed;">
         <div class="dp-hint" style="margin-top:0;">E-Mail-Vorlage (Rahmen um jede Mail):</div>
         <label style="font-size:0.85rem; display:block; margin-top:8px;">Gruß (am Anfang jeder Mail — {name} wird durch den Vornamen der jeweiligen Person ersetzt)
@@ -1265,6 +1279,17 @@
     <div id="vwVerleihView" style="display:none;">
       <h2>📦 Verleih</h2>
       <p style="color:#7a7266;">Materialien/Geräte, die regelmäßig verliehen werden. Anfragen laufen persönlich/telefonisch — hier wird nur der Überblick gepflegt, nicht über die App angefragt.</p>
+
+      <!-- 3.3.0: zentrale JW-Adresse für Vertragskopien (ändern nur Konten-Verwalter) -->
+      <div class="card" id="vlJwKarte" style="margin-bottom:10px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div style="flex:1; min-width:200px;">
+            <strong>✉️ Zentrale JW-Adresse für Leihverträge</strong>
+            <div id="vlJwText" class="dp-hint" style="margin:2px 0 0 0;">Lädt…</div>
+          </div>
+          <button class="btn ghost" type="button" id="vlJwAendernBtn" style="display:none;">Ändern</button>
+        </div>
+      </div>
 
       <div style="display:flex; gap:6px; margin-bottom:10px;">
         <button class="btn ghost" type="button" id="vlNeueAusleiheBtn" style="flex:1;">+ Neue Ausleihe</button>
@@ -1476,6 +1501,7 @@
 
           <div class="dp-hint" style="margin-top:10px;">Eingeladen (nur für die Sitzungsplanung freigeschaltete Personen wählbar):</div>
           <div id="sitzEinladenListe" style="max-height:220px; overflow-y:auto; border:1px solid #e5ddd0; border-radius:8px; padding:8px; margin-top:4px;">Lädt…</div>
+          <button class="btn ghost" type="button" id="sitzVorschauBtn" style="width:100%; margin-top:10px;">👁 Vorschau für die Eingeladenen</button>
           <div style="display:flex; gap:6px; margin-top:10px;">
             <button class="btn ghost" id="sitzSpeichernBtn" style="flex:1;">Speichern</button>
             <button class="btn ghost" id="sitzAbbrechenBtn" style="flex:1;">Abbrechen</button>
@@ -1703,6 +1729,7 @@
         </div>
 
         <div style="display:flex; gap:6px; margin-top:10px;">
+          <button class="btn ghost" type="button" id="spAVorschauBtn" style="flex:1;">👁 Vorschau</button>
           <button class="btn ghost" id="spASpeichernBtn" style="flex:1;">Speichern</button>
           <button class="btn ghost" id="spAAbbrechenBtn" style="flex:1;">Abbrechen</button>
         </div>
@@ -1829,7 +1856,7 @@
       Eltern-Zugang freigeschaltet
     </label>
     <p style="font-size:0.78rem; color:#7a7266; margin:-4px 0 8px 0; text-align:left;">
-      Solange nicht angehakt, kommen Eltern über den Eltern-Link nicht an diese Aktion — unabhängig vom Eltern-Passwort. Neue Aktionen starten immer geschlossen.
+      Solange nicht angehakt, kommen Eltern über den Eltern-Link nicht an diese Aktion — auch nicht mit ihrem Code. Neue Aktionen starten immer geschlossen. Die Codes für die Eltern erzeugst du im Reiter „Kinder“.
     </p>
     <button class="btn ghost" id="avElternLinkKopierenBtn" style="width:100%; margin-bottom:14px;">🔗 Eltern-Link kopieren</button>
 
@@ -1842,17 +1869,18 @@
     <div class="av-panel" id="avPanel_mitteilung" role="tabpanel" style="display:none;">
 <div class="dp-hint" style="margin-top:0;">Info für Teamende (schon vor der Interesse-Anmeldung sichtbar):</div>
     <textarea id="avInfoText" rows="4" style="width:100%; margin:10px 0; font-family:inherit; font-size:inherit; padding:8px; border:1px solid #e5ddd0; border-radius:6px; box-sizing:border-box; resize:vertical;" placeholder="z.B. Zeitraum, Ort, was mitzubringen ist, Ansprechperson…"></textarea>
+    <button class="btn ghost" type="button" id="avInfoVorschauBtn" style="width:100%; margin-bottom:8px;">👁 Vorschau für das Team</button>
     <button class="btn ghost" id="avInfoSpeichernBtn" style="width:100%; margin-bottom:14px;">Info speichern</button>
 
     <label style="display:flex; align-items:center; gap:6px; margin-bottom:14px; font-weight:normal;">
       <input type="checkbox" id="avBenachrichtigungenAktivCheckbox" style="width:auto;">
-      E-Mail-Benachrichtigungen für diese Aktion aktiv
+      E-Mail- und Handy-Benachrichtigungen für diese Aktion aktiv
     </label>
     <p style="font-size:0.78rem; color:#7a7266; margin:-10px 0 14px 0; text-align:left;">
-      Betrifft nur Benachrichtigungen, die sich auf diese Aktion beziehen und
-      nur an hier eingeteilte Teamende gehen (nicht die kartei-weite
-      "neue Aktion"-Ankündigung). Ausschalten verhindert E-Mail-Flut bei
-      vielen Änderungen — die Glocke in der App bleibt trotzdem aktiv.
+      Gilt für alles, was sich auf diese Aktion bezieht, auch für die Ankündigung
+      „Neue Aktion“ beim Sichtbar-Schalten (seit 3.7.1). Ist der Haken aus, geht
+      dazu keine E-Mail und kein Hinweis aufs Handy — die Glocke in der App
+      bleibt trotzdem aktiv. Wirkt sofort beim Anklicken.
     </p>
 
     <div class="dp-hint" style="margin-top:0; border-top:1px solid #e5ddd0; padding-top:14px;">Eigener E-Mail-Text für die "Neue Aktion"-Benachrichtigung (optional — bleibt das Feld leer, wird stattdessen der Info-Text oben für die E-Mail verwendet):</div>
@@ -1861,6 +1889,7 @@
       <button class="btn ghost" id="avEmailVorlageEinfuegenBtn">Einfügen</button>
     </div>
     <textarea id="avEmailText" rows="4" style="width:100%; margin:0 0 10px 0; font-family:inherit; font-size:inherit; padding:8px; border:1px solid #e5ddd0; border-radius:6px; box-sizing:border-box; resize:vertical;" placeholder="Leer lassen, um den Info-Text oben auch als E-Mail-Text zu verwenden…"></textarea>
+    <button class="btn ghost" type="button" id="avMailVorschauBtn" style="width:100%; margin-bottom:8px;">✉️ Vorschau der Mail „Neue Aktion“</button>
     <button class="btn ghost" id="avEmailTextSpeichernBtn" style="width:100%; margin-bottom:14px;">E-Mail-Text speichern</button>
 
         </div>
@@ -2152,6 +2181,16 @@
         <button class="btn ghost" id="k_fotoImportBtn">⬆ Foto-/Video-Einwilligung importieren</button>
         <input type="file" id="k_fotoImportFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;">
         <div id="k_fotoImportStatus" class="dp-hint" style="margin-top:8px;"></div>
+      </div>
+      <div class="card" id="kinderElternCodesCard" style="border-style:dashed; display:none;">
+        <div class="dp-hint" style="margin-top:0;">🔑 Eltern-Zugangscodes <span class="hilfe-knopf" data-hilfe="kinder_eltern_codes" title="Hilfe">?</span></div>
+        <p class="dp-hint" style="margin:2px 0 10px 0; text-align:left;">Jedes Kind bekommt einen eigenen Code. Eltern melden sich über den Eltern-Link mit Code und Geburtsdatum an. Die Codes werden <strong>nur einmal</strong> angezeigt – gleich als PDF (Zettel zum Verteilen) oder Excel (für die Serienmail) speichern.</p>
+        <div id="k_codes_stand" class="dp-hint" style="margin:0 0 8px 0;"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn" id="k_codes_fehlende_btn">Codes für alle Kinder ohne Code erzeugen</button>
+          <button class="btn ghost" id="k_codes_neu_btn">Neuen Code für angehakte Kinder</button>
+        </div>
+        <div id="k_codes_status" class="dp-hint" style="margin-top:8px;"></div>
       </div>
       <div id="kinderStatus" class="dp-hint"></div>
       <div style="margin:8px 0;"><button class="btn ghost" id="k_aktionslog_btn" style="display:none;">📋 Aktionsprotokoll anzeigen (wer hat was geändert)</button> <span class="hilfe-knopf" data-hilfe="kinder_aktionsprotokoll" title="Hilfe">?</span></div>
@@ -2527,7 +2566,7 @@
 
 <!-- ELTERN-ZUGANG: komplett eigenständige, schlanke Oberfläche.
      Zeigt niemals Programm/Personal/Gruppen — nur den Kalender und
-     ausschließlich das per Nachname+Geburtsdatum gefundene eigene Kind. -->
+     ausschließlich das eigene Kind (4.0.0: Anmeldung mit Code pro Kind + Geburtsdatum). -->
 <div class="shell" id="elternShell" style="display:none;">
   <div class="main" style="max-width:640px; margin:0 auto;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -2541,18 +2580,16 @@
 
     <!-- STUFE 1: Kind finden -->
     <div class="card" id="elternSearchStage">
-      <div class="dp-hint" style="margin-top:0;">Bitte den <strong>Nachnamen</strong> (ohne Vornamen) und das Geburtsdatum eures Kindes eingeben:</div>
-      <div class="add-row" style="grid-template-columns:1fr 160px auto; margin-top:10px;">
-        <input type="text" id="es_nachname" placeholder="Nachname des Kindes (nur Nachname)" autocomplete="off" aria-label="Nachname des Kindes, nur der Nachname">
-        <input type="date" id="es_geburtsdatum">
-        <button class="btn" id="es_submit">Suchen</button>
+      <div class="dp-hint" style="margin-top:0;">Bitte den <strong>Zugangscode</strong> vom Zettel des Jugendwerks und das <strong>Geburtsdatum</strong> eures Kindes eingeben:</div>
+      <div class="add-row es-code-zeile" style="margin-top:10px;">
+        <input type="text" id="es_code" placeholder="Code, z. B. ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" aria-label="Zugangscode vom Zettel des Jugendwerks" style="font-family:monospace; letter-spacing:1px;">
+        <input type="date" id="es_geburtsdatum" aria-label="Geburtsdatum des Kindes">
+        <button class="btn" id="es_submit">Anmelden</button>
       </div>
       <div class="err" id="es_error" style="margin-top:8px;"></div>
-      <div id="es_mehrdeutig" style="display:none; margin-top:14px;">
-        <div class="dp-hint" style="margin-top:0;">Es gibt mehrere Kinder mit diesem Nachnamen und Geburtsdatum (z.B. Geschwister) — bitte den Vornamen auswählen:</div>
-        <div id="es_mehrdeutig_liste" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
-      </div>
+      <p class="dp-hint" style="margin:10px 0 0 0; text-align:left;">Jedes Kind hat einen eigenen Code. Für Geschwister nach der Anmeldung auf „+ weiteres Kind“ tippen und den nächsten Code eingeben. Code verloren? Bitte beim Team melden – ihr bekommt einen neuen.</p>
       <button class="btn ghost" id="es_zurueck_btn" style="width:100%; margin-top:14px; display:none;">← Zurück zu meinen Kindern</button>
+      <a href="./" id="es_team_link" style="display:block; margin-top:12px; font-size:0.85rem; color:#7a7266;">Kein Elternteil? Zur Anmeldung für Team und Leitung</a>
     </div>
 
     <!-- STUFE 2: Daten des gefundenen Kindes -->

@@ -2,17 +2,71 @@
    Hinweise statt alert(), Dialoge statt confirm()/prompt(), Bibliotheken bei Bedarf, Excel-Formelschutz. */
 // Urheberhinweis: einzige Stelle für Name und Jahr (Fußzeile unter der Versionsnummer, „Über die App“ in der Verwaltung)
 window.APP_URHEBER = { name: 'Markus Becker', jahr: '2026' };
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-16-8zu';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.basis = '2026-12-20-911';
 /* Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026 */
 /* Sichtbare Versionsnummer (fortlaufend, MAJOR.MINOR.PATCH): siehe VERSIONIERUNG.md.
    PATCH (x.y.+1): Fehler behoben, Texte, kleine Optik.  MINOR (x.+1.0): neue Funktion oder Erweiterung.
    MAJOR (+1.0.0): grosser Umbau, nach dem sich Bedienung oder Anmeldung spuerbar aendern.
    Die lange Kennung (Build) bleibt fuer den Dateiabgleich erhalten. */
-window.APP_VERSIONEN.anzeige = '3.1.2';
+window.APP_VERSIONEN.anzeige = '4.1.0';
 /* Versionsverlauf (nur fuer Konten-Verwalter sichtbar: Verwaltung -> Versionsverlauf).
    BEI JEDER NEUEN VERSION OBEN EINEN EINTRAG ERGAENZEN. Der Smoke-Test prueft, dass der oberste Eintrag zur Anzeige passt.
    Art: 'neu' (neue Funktion), 'geaendert' (Erweiterung/Aenderung), 'behoben' (Fehler behoben), 'text' (Texte/Anleitung). */
 window.APP_VERSIONSVERLAUF = [
+  { version: '4.1.0', kennung: '911', datum: '2026-12-20', punkte: [
+    ['ge\u00e4ndert', 'NEU-Markierungen (gelb hinterlegt) verschwinden beim Antippen des Eintrags; das gelbe Banner z\u00e4hlt mit und verschwindet, wenn alles gesehen ist. Eigene \u00c4nderungen werden nicht mehr als NEU markiert.'],
+    ['neu', 'Einkaufsliste: Steht derselbe Artikel schon offen auf der Liste, fragt die App vor dem Hinzuf\u00fcgen nach (Gro\u00df-/Kleinschreibung und Leerzeichen egal).'],
+    ['ge\u00e4ndert', 'R\u00fcckg\u00e4ngig-Hinweis hat ein \u2715 zum sofortigen Schlie\u00dfen.'],
+  ] },
+  { version: '4.0.0', kennung: '910', datum: '2026-12-19', punkte: [
+    ['ge\u00e4ndert', 'Eltern-Zugang neu: Jedes Kind hat einen eigenen Zugangscode. Eltern melden sich \u00fcber den Eltern-Link mit Code und Geburtsdatum an. Das gemeinsame Eltern-Passwort und die Suche nach Nachname + Geburtsdatum gibt es nicht mehr. Wer schon angemeldet war, muss sich einmal mit dem Code neu anmelden.'],
+    ['neu', 'Kinder (nur Admins): Karte \u201eEltern-Zugangscodes\u201c und Spalte \u201eEltern-Code\u201c. Codes f\u00fcr alle Kinder ohne Code erzeugen oder f\u00fcr angehakte Kinder neu vergeben (der alte gilt dann sofort nicht mehr). Die Codes werden nur einmal angezeigt: als PDF (ein Zettel pro Kind) oder Excel (f\u00fcr die Serienmail).'],
+    ['sicherheit', 'Fremde k\u00f6nnen Kinder nicht mehr \u00fcber geratene Nachnamen und Geburtsdaten finden. Gespeichert wird nur ein Pr\u00fcfwert des Codes; falsche Geburtsdaten werden pro Kind gebremst.'],
+  ] },
+  { version: '3.10.1', kennung: '90f', datum: '2026-12-19', punkte: [
+    ['behoben', 'Sitzung l\u00f6schen entfernt jetzt auch ihre PDFs (Tagesordnung, Protokoll). Bisher blieben sie im Speicher liegen.'],
+  ] },
+  { version: '3.10.0', kennung: '90e', datum: '2026-12-19', punkte: [
+    ['neu', 'Verwaltung \u2192 E-Mail: \u201eE-Mail an Personen schreiben\u201c. Teamende (mit Adresse und H\u00e4kchen \u201eBenachrichtigungen\u201c) und Mitglieder ausw\u00e4hlen, Text aus einer Vorlage \u00fcbernehmen, bis zu 3 Anh\u00e4nge (zusammen 8 MB). Anh\u00e4nge werden nur verschickt, nicht gespeichert. Im Protokoll steht nur die Zahl der Empf\u00e4nger.'],
+    ['neu', 'Sitzungen: Beim Versand von Einladung bzw. Protokoll kann das schon hochgeladene PDF (Tagesordnung bzw. Protokoll) angeh\u00e4ngt werden.'],
+  ] },
+  { version: '3.9.0', kennung: '90d', datum: '2026-12-17', punkte: [
+    ['geaendert', 'Startseite einer Aktion: Die Kachel hei\u00dft jetzt \u201eAngemeldete Kinder heute\u201c und z\u00e4hlt je Gruppe nur die Kinder, die heute nicht abgemeldet sind; Abgemeldete stehen daneben.'],
+    ['neu', 'Tipp auf die Kachel \u00f6ffnet die Wochen\u00fcbersicht: Tage \u00d7 Gruppen mit angemeldeten und abgemeldeten Kindern, Wochen bl\u00e4tterbar. Nur Zahlen, keine Namen; f\u00fcr Leitung und Team.'],
+    ['behoben', 'Konnten die Kinderdaten nicht geladen werden (z. B. Reiter \u201eKinder\u201c aus), fragte die Startseite sie immer wieder neu ab.'],
+  ] },
+  { version: '3.8.0', kennung: '90c', datum: '2026-12-17', punkte: [
+    ['geaendert', 'Ampel: Bei Aktionen \u201enur f\u00fcr ausgew\u00e4hlte Personen\u201c stehen in der Anwesenheitsliste nur diese Personen. Alle anderen z\u00e4hlen f\u00fcr diesen Termin nicht, au\u00dfer sie werden als anwesend angehakt.'],
+    ['geaendert', 'Wird jemand aus der Auswahl einer Aktion genommen, f\u00e4llt seine Fehlzeit bei diesem Termin weg (\u201eanwesend\u201c bleibt).'],
+    ['behoben', 'Anwesenheit: Mit \u201eAlle Personen der Kartei anzeigen\u201c bekam bisher jede nicht angehakte Person der Kartei eine Fehlzeit. Jetzt z\u00e4hlen nur die Personen der Liste und alle Angehakten.'],
+    ['behoben', 'Falsche Fehlzeiten bei den Treffen nur f\u00fcr ausgew\u00e4hlte Personen entfernt (66 Eintr\u00e4ge).'],
+  ] },
+  { version: '3.7.1', kennung: '90b', datum: '2026-12-17', punkte: [
+    ['geaendert', 'Schalter \u201eE-Mail- und Handy-Benachrichtigungen f\u00fcr diese Aktion\u201c gilt jetzt immer: Ist er aus, geht zu dieser Aktion keine Mail und kein Handy-Hinweis, auch nicht die Ank\u00fcndigung \u201eNeue Aktion\u201c an alle Teamenden. Bisher wirkte er nur bei Aktionen f\u00fcr ausgew\u00e4hlte Teamende. Die Glocke in der App bleibt.'],
+  ] },
+  { version: '3.7.0', kennung: '90a', datum: '2026-12-17', punkte: [
+    ['neu', 'Vorschau \u201eSo sieht es das Team\u201c an vier weiteren Stellen: Infos von der Leitung (Allgemein), Sitzung (Einladung und Protokoll, wie Team und Mitglieder sie sehen), Spiel im Katalog, E-Mail \u201eNeue Aktion\u201c mit Betreff, Text, Gru\u00df und Fu\u00dfzeile.'],
+    ['neu', 'Die Mail-Vorschau nennt, an wie viele Personen die Mail ginge und wann sie verschickt wird. Sie verschickt nichts.'],
+  ] },
+  { version: '3.6.0', kennung: '8zz', datum: '2026-12-17', punkte: [
+    ['neu', 'Vorschau \u201eSo sieht es das Team\u201c an f\u00fcnf Stellen: Seite in Sicherheit & Notfall, Krisenmodus-Banner, R\u00fcckmeldung \u201eDas haben wir verbessert\u201c, Antwort auf eine Meldung, Info f\u00fcr Teamende einer Aktion. Die Vorschau zeigt auch noch nicht Gespeichertes und speichert oder sendet nichts.'],
+  ] },
+  { version: '3.5.0', kennung: '8zy', datum: '2026-12-17', punkte: [
+    ['neu', 'Entwicklung APP: Beim \u201e\u2713 Erledigt\u201c kann eine kurze R\u00fcckmeldung geschrieben werden. Die Person, die das Thema eingetragen hat, sieht \u201eNeue R\u00fcckmeldung\u201c an der Kachel und bekommt einen Hinweis aufs Handy.'],
+  ] },
+  { version: '3.4.0', kennung: '8zx', datum: '2026-12-17', punkte: [
+    ['neu', 'Kalender: Filter nach Art (Aktionen, Sitzungen, Verleih, Fristen) zum Ein- und Ausblenden; die Auswahl merkt sich das Ger\u00e4t.'],
+    ['neu', 'Kalender: Eintr\u00e4ge in der Tagesansicht sind antippbar \u2013 Aktion \u00f6ffnet die Aktion, Sitzung und Frist \u00f6ffnen das Bearbeiten-Formular, \ud83d\udce6 springt zur Ausleihe im Verleih.'],
+  ] },
+  { version: '3.3.0', kennung: '8zw', datum: '2026-12-17', punkte: [
+    ['neu', 'Verleih: zentrale JW-Adresse. Jeder vollst\u00e4ndig unterschriebene Leihvertrag geht automatisch als Kopie dorthin (unsichtbar f\u00fcr die ausleihende Person). \u00c4ndern d\u00fcrfen nur Konten-Verwalter, mit Passwort-R\u00fcckfrage, Protokoll und Mail an alle Admins.'],
+    ['neu', 'Kalender: Ausleihen erscheinen mit \ud83d\udce6 in Gr\u00fcn \u00fcber alle Tage (au\u00dfer stornierte), mit Artikeln und Namen. Nicht in der Kalenderdatei.'],
+  ] },
+  { version: '3.2.0', kennung: '8zv', datum: '2026-12-17', punkte: [
+    ['neu', 'Verwaltung \u2192 Meldungen: \u201eSelbst etwas melden\u201c. Admins nutzen dieselbe Maske wie die Teamenden (anonym oder mit Namen, mit \u201eMeine Meldungen\u201c).'],
+    ['neu', 'Meldungen haben eine Priorit\u00e4t (hoch, mittel, niedrig, nicht eingestuft), die nur die Leitung setzt und sieht: Kennzeichen, Sortierung, Filter und Hinweis im Banner.'],
+    ['behoben', 'Teamende mit pers\u00f6nlichem Zugang konnten nur anonym melden; \u201eMit meinem Namen\u201c, \u201eMeine Meldungen\u201c und die Markierung \u201eNeue Antwort\u201c fehlten.'],
+  ] },
   { version: '3.1.2', kennung: '8zu', datum: '2026-12-16', punkte: [
     ['text', 'Kachel \u201eBenachrichtigungen\u201c: Die Texte erw\u00e4hnen keine PIN-Wiederherstellung mehr. Die E-Mail-Adresse dient f\u00fcr Benachrichtigungen und f\u00fcr Sicherheitshinweise zum Zugang; ein vergessenes Passwort setzt die Leitung zur\u00fcck.'],
   ] },

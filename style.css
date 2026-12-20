@@ -228,6 +228,12 @@
   }
   .undo-toast .btn.ghost{color:#fff; border-color:#fff;}
   .undo-toast .btn.ghost:hover{background:rgba(255,255,255,0.15);}
+  /* 4.1.0: Rückgängig-Hinweis direkt schließen */
+  .undo-toast .undo-zu{background:transparent; border:none; color:#fff; font-size:1.1rem; line-height:1; min-width:36px; min-height:36px; border-radius:8px; cursor:pointer; padding:0;}
+  .undo-toast .undo-zu:hover{background:rgba(255,255,255,0.15);}
+  .undo-toast .undo-zu:focus-visible{outline:2px solid #fff; outline-offset:2px;}
+  /* 4.1.0: NEU-Markierung verschwindet beim Antippen */
+  [data-neu-id]{cursor:pointer;}
 
   .dash-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-bottom:14px;}
   .dash-card{
@@ -721,3 +727,51 @@ details.ober-gruppe>summary:focus-visible{outline:3px solid #22272F;outline-offs
 /* Zurück-Knopf oben (Version 8zh): bleibt beim Scrollen am oberen Rand der Seite kleben */
 .zurueck-oben{position:sticky; top:-20px; z-index:20; background:var(--paper); margin:-8px -8px 10px; padding:8px; text-align:left; border-bottom:1px solid var(--line);}
 .zurueck-oben .btn{width:auto; font-size:0.85rem; padding:6px 12px;}
+
+/* 3.6.0: Vorschau „So sieht es das Team“ */
+#tvOverlay{position:fixed; inset:0; background:rgba(30,25,20,.55); z-index:100001; display:flex; align-items:center; justify-content:center; padding:12px;}
+#tvOverlay .dlg{background:#fff; border-radius:14px; max-width:440px; width:100%; padding:16px; box-shadow:0 10px 40px rgba(0,0,0,.35); text-align:left; max-height:92vh; overflow:auto; box-sizing:border-box;}
+#tvOverlay .tv-kopf{display:flex; align-items:flex-start; gap:8px;}
+#tvOverlay .tv-kopf h3{flex:1; margin:0; font-size:1rem; line-height:1.35; color:#2b2620;}
+#tvOverlay .tv-x{background:none; border:0; font-size:1.3rem; line-height:1; cursor:pointer; padding:2px 6px; color:#2b2620;}
+#tvOverlay .tv-was{margin:4px 0 8px 0; font-size:0.85rem; color:#7a7266; overflow-wrap:anywhere;}
+#tvOverlay .tv-hinweise{margin:0 0 10px 0; padding:8px 10px 8px 26px; background:#fff7e6; border:1px solid #f0d9a8; border-radius:8px; font-size:0.82rem; line-height:1.4; color:#5a4a2a;}
+#tvOverlay .tv-rahmen{border:2px dashed #c9bfae; border-radius:12px; padding:12px; background:#FAF7F0; overflow-wrap:anywhere;}
+#tvOverlay .tv-rahmen a{cursor:default;}
+#tvOverlay .tv-fuss{display:flex; justify-content:flex-end; margin-top:12px;}
+@media print{#tvOverlay{display:none !important;}}
+/* 3.7.0: Mail-Vorschau */
+#tvOverlay .tv-mail{background:#fff; border:1px solid #e5ddd0; border-radius:8px; padding:10px 12px; font-size:0.9rem;}
+#tvOverlay .tv-mail-betreff{font-weight:700; padding-bottom:6px; margin-bottom:8px; border-bottom:1px solid #eee;}
+#tvOverlay .tv-mail-text{white-space:pre-wrap; line-height:1.45;}
+
+/* 3.9.0: Wochenübersicht angemeldete Kinder */
+#kwOverlay{position:fixed; inset:0; background:rgba(30,25,20,.55); z-index:100001; display:flex; align-items:center; justify-content:center; padding:12px;}
+#kwOverlay .dlg{background:#fff; border-radius:14px; max-width:720px; width:100%; padding:16px; box-shadow:0 10px 40px rgba(0,0,0,.35); text-align:left; max-height:92vh; overflow:auto; box-sizing:border-box;}
+#kwOverlay .kw-kopf{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+#kwOverlay .kw-kopf h3{flex:1; margin:0; font-size:1rem; line-height:1.35; color:#2b2620; min-width:0;}
+#kwOverlay .kw-x{background:none; border:0; font-size:1.3rem; line-height:1; cursor:pointer; padding:2px 6px; color:#2b2620;}
+#kwOverlay .kw-nav{display:flex; align-items:center; gap:6px; margin:8px 0;}
+#kwOverlay .kw-nav .btn{width:auto; padding:6px 12px;}
+#kwOverlay .kw-woche{flex:1; text-align:center; font-weight:600;}
+#kwOverlay .kw-tab{overflow-x:auto;}
+#kwOverlay table{border-collapse:collapse; width:100%; font-size:0.88rem;}
+#kwOverlay th,#kwOverlay td{border:1px solid #e5ddd0; padding:6px 8px; text-align:center; white-space:nowrap;}
+#kwOverlay th:first-child,#kwOverlay td:first-child{text-align:left; position:sticky; left:0; background:#fff;}
+#kwOverlay tr.kw-summe td{font-weight:700; background:#faf7f0;}
+#kwOverlay .kw-heute{background:#fff3d6 !important;}
+#kwOverlay .kw-ab{display:block; font-size:0.75rem; color:#9a3b2b;}
+#kwOverlay .kw-hinweis{font-size:0.82rem; color:#7a7266; margin:10px 0 0 0;}
+@media print{#kwOverlay{display:none !important;}}
+
+/* 4.0.0: Dialog „Eltern-Codes erzeugt“ (eigene ID, damit Rückfragen darüber erscheinen) */
+#kCodesOverlay{position:fixed; inset:0; background:rgba(30,25,20,.55); z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px;}
+#kCodesOverlay .dlg{background:#fff; border-radius:14px; max-width:520px; width:100%; padding:20px; box-shadow:0 10px 40px rgba(0,0,0,.35); text-align:left; max-height:90vh; overflow:auto;}
+#kCodesOverlay .dlg-text{line-height:1.45; margin:0 0 12px 0; font-size:0.95rem; color:#2b2620;}
+#kCodesOverlay .dlg-knoepfe{display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;}
+#kCodesOverlay .k-code{font-family:monospace; font-size:1.05rem; letter-spacing:1px; white-space:nowrap;}
+@media print{#kCodesOverlay{display:none !important;}}
+/* 4.0.0: Eltern-Anmeldung – auf dem Handy untereinander (vorher lief die Zeile rechts aus dem Bild) */
+#elternSearchStage .es-code-zeile{grid-template-columns:1fr 160px auto;}
+#elternSearchStage .es-code-zeile > *{min-width:0; box-sizing:border-box;}
+@media (max-width:720px){ #elternSearchStage .es-code-zeile{grid-template-columns:1fr;} }

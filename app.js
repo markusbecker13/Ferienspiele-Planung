@@ -1,4 +1,4 @@
-window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-16-8zu';
+window.APP_VERSIONEN = window.APP_VERSIONEN || {}; window.APP_VERSIONEN.app = '2026-12-20-911';
 // Ferienspiele-Planung — Konzept und Entwicklung: Markus Becker, 2026
 // ====== KONFIGURATION — HIER ANPASSEN ======
 const SUPABASE_URL = 'https://qfgqmznpgnluocpxwrgh.supabase.co';        // Project Settings -> Data API -> Project URL
@@ -310,6 +310,7 @@ async function betreteAktion(aktionId, aktionInfo){
   // zurückgesetzt: nachweiseCacheLoaded/globaleEinstellungenGeladen — diese
   // Daten sind aktionsübergreifend (Kartei-weit), bleiben also gültig.
   kinderGruppenBedarfCache = null;
+  kinderBedarfFehler = false;
   teamendeFreigeschaltetCache = null;
   alleAuswahlScreensAusblenden();
   document.getElementById('appShell').style.display = 'flex';
@@ -381,7 +382,7 @@ function dashboardKachelAktiv(key){
 const DASHBOARD_KACHEL_LABEL = {
   wetter: 'Wetter',
   krankmeldungen: 'Kranke Teamende heute',
-  kinder_pro_gruppe: 'Kinderanzahl pro Gruppe',
+  kinder_pro_gruppe: 'Angemeldete Kinder heute (pro Gruppe)',
   team_pro_gruppe: 'Teamendenanzahl pro Gruppe',
   teamende_freigeschaltet: 'Teamende (freigeschaltet)',
   foto_einwilligung: 'Foto-/Video-Einwilligung ungeklärt',
@@ -479,6 +480,13 @@ async function rolleTokenErneuernFallsNoetig(){
 // Start mit gespeicherter Rollen-Sitzung
 async function rolleSitzungStart(){
   const s = rolleSitzungLesen();
+  // 4.0.0 (F10): Eltern-Anmeldungen mit dem gemeinsamen Passwort gelten nicht mehr.
+  if(s && s.o.rolle === 'eltern'){
+    rolleSitzungLoeschen();
+    try{ sessionStorage.setItem('lockHinweisPasswort', 'Der Eltern-Zugang hat sich geändert: Bitte den Eltern-Link vom Jugendwerk öffnen und mit dem Code für euer Kind anmelden.'); }catch(e){}
+    verdrahteLockscreen();
+    return;
+  }
   if(!s || !(s.o.bis > Date.now())){
     rolleSitzungLoeschen();
     try{ sessionStorage.setItem('lockHinweisPasswort', 'Deine Anmeldung ist abgelaufen. Bitte gib das Passwort neu ein.'); }catch(e){}
@@ -1384,7 +1392,7 @@ const PROT_LABELS = {
   vertrag_vorbereitet: 'Vertrag vorbereitet', vertrag_unterschrift_erfasst: 'Vertrag unterschrieben', vertrag_unterschrift_team_erfasst: 'Vertrag (Team) unterschrieben',
   vertrag_per_email_versendet: 'Vertrag per E-Mail', vertrag_unterschrift_zurueckgesetzt: 'Vertrags-Unterschrift zurückgesetzt',
   person_geburtsdatum_geaendert: 'Geburtsdatum geändert', globale_einstellungen_geaendert: 'Einstellungen geändert',
-  frist_angelegt: 'Frist angelegt', frist_bearbeitet: 'Frist bearbeitet', frist_erledigt: 'Frist abgehakt', frist_wieder_geoeffnet: 'Frist wieder geöffnet', frist_geloescht: 'Frist gelöscht', aktion_typ_geaendert: 'Aktionstyp einer Aktion geändert', aktion_sichtbarkeit_geaendert: 'Sichtbarkeit einer Aktion geändert', aktionstyp_angelegt: 'Aktionstyp angelegt', aktionstyp_geloescht: 'Aktionstyp gelöscht', nachweis_geaendert: 'Nachweis geändert', nachweis_geloescht: 'Nachweis gelöscht',
+  frist_angelegt: 'Frist angelegt', frist_bearbeitet: 'Frist bearbeitet', frist_erledigt: 'Frist abgehakt', frist_wieder_geoeffnet: 'Frist wieder geöffnet', frist_geloescht: 'Frist gelöscht', aktion_typ_geaendert: 'Aktionstyp einer Aktion geändert', aktion_sichtbarkeit_geaendert: 'Sichtbarkeit einer Aktion geändert', freie_mail_gesendet: 'E-Mail an Personen verschickt', aktionstyp_angelegt: 'Aktionstyp angelegt', aktionstyp_geloescht: 'Aktionstyp gelöscht', nachweis_geaendert: 'Nachweis geändert', nachweis_geloescht: 'Nachweis gelöscht',
   admin_person_loeschen: 'Person gelöscht', admin_aktionen_loeschen: 'Aktion gelöscht', admin_aktionen_erstellen: 'Aktion angelegt',
   admin_verleih_ausleihe_speichern: 'Verleih gespeichert', admin_verleih_ausleihe_status_setzen: 'Verleih-Status geändert',
   admin_verleih_ausleihe_loeschen: 'Verleih gelöscht', admin_verleih_ausleihe_unterschrift_speichern: 'Verleih unterschrieben',
@@ -1581,6 +1589,11 @@ if(urlNewsletter){
   });
 } else if(adminSitzungLesen()){
   adminSitzungStart();
+} else if(urlAktionId && !istNotwegAdresse() && !(rolleSitzungLesen() && rolleSitzungLesen().o.rolle !== 'eltern')){
+  // 4.0.0 (F10): Eltern-Link -> direkt zur Anmeldung mit Code + Geburtsdatum.
+  // Erst nach dem vollstaendigen Laden des Skripts starten (Variablen weiter unten).
+  document.getElementById('lockscreen').classList.add('lock-wartet');
+  setTimeout(function(){ document.getElementById('lockscreen').classList.remove('lock-wartet'); elternCodeStart(); }, 0);
 } else if(rolleSitzungLesen()){
   // F3: gemeinsames Passwort -> nur noch Rollen-Token im Browser
   rolleSitzungStart();
@@ -1647,7 +1660,7 @@ function verdrahteLockscreen(){
     pwBereich.forEach(el=>{ if(el) el.style.display = an ? 'none' : ''; });
     const intro = document.getElementById('lockIntro');
     if(intro) intro.style.display = an ? 'none' : '';
-    wechsel.textContent = an ? 'Eltern: mit dem Passwort vom Jugendwerk anmelden' : '🔑 Mit Anmeldename und Passwort anmelden';
+    wechsel.textContent = an ? 'Mit gemeinsamem Passwort anmelden' : '🔑 Mit Anmeldename und Passwort anmelden';
     document.getElementById('lockError').textContent = '';
     if(an) document.getElementById('adminName').focus(); else document.getElementById('lockPassword').focus();
   }
@@ -2417,15 +2430,10 @@ async function zeigeSitzungenBereich(vonWo){
   }
 }
 
-function renderSitzMeineListe(einladungen){
-  const listeEl = document.getElementById('sitzMeineListe');
-  if(einladungen.length === 0){
-    listeEl.innerHTML = '<p style="color:#7a7266; margin:0;">Aktuell keine Einladungen.</p>';
-    return;
-  }
-  const fmt = iso=>new Date(iso).toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
-  const ANTWORT_LABEL = {offen:'Noch offen', zusage:'✅ Zugesagt', absage:'❌ Abgesagt'};
-  listeEl.innerHTML = einladungen.map(e=>{
+// 3.7.0: eine Einladung so, wie Team und Mitglieder sie unter „Sitzungen“ sehen (Team-Ansicht und Vorschau).
+function sitzMeineKarteHtml(e){
+    const fmt = iso=>new Date(iso).toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+    const ANTWORT_LABEL = {offen:'Noch offen', zusage:'✅ Zugesagt', absage:'❌ Abgesagt'};
     const s = e.sitzung;
     const tops = Array.isArray(s.tagesordnungspunkte) ? s.tagesordnungspunkte.filter(t=>t && t.text && t.text.trim()) : [];
     const topListe = tops.length>0 ? `<div style="font-size:0.85rem; margin:6px 0;"><strong>Themen:</strong> ${tops.map(t=>escapeHtml(t.text)).join(', ')}</div>` : '';
@@ -2453,7 +2461,14 @@ function renderSitzMeineListe(einladungen){
         <button class="btn ghost sitzAbsageBtn" data-id="${escapeHtml(e.id)}" style="flex:1; ${e.antwort==='absage'?'border-color:var(--ink); font-weight:bold;':''}">❌ Absagen</button>
       </div>` : ''}
     </div>`;
-  }).join('');
+}
+function renderSitzMeineListe(einladungen){
+  const listeEl = document.getElementById('sitzMeineListe');
+  if(einladungen.length === 0){
+    listeEl.innerHTML = '<p style="color:#7a7266; margin:0;">Aktuell keine Einladungen.</p>';
+    return;
+  }
+  listeEl.innerHTML = einladungen.map(sitzMeineKarteHtml).join('');
 
   listeEl.querySelectorAll('.sitzPdfMeinBtn').forEach(btn=>{
     btn.addEventListener('click', ()=>sitzPdfOeffnen(btn.dataset.id, aktiverSitzungenTeilnehmerTyp, aktiverSitzungenTeilnehmerId, 'tagesordnung'));
@@ -2640,66 +2655,17 @@ async function zeigeTeamAktionsUebersicht(ansicht){
       offenEl.innerHTML = '';
       const offZiel = teamOberGruppen(offeneOhneFreigeschaltete, offenEl);
       offeneOhneFreigeschaltete.forEach(a=>{
-        const box = document.createElement('div');
-        box.style.marginBottom = '10px';
-        box.style.paddingBottom = '10px';
-        box.style.borderBottom = '1px solid #e5ddd0';
-        const zeile = document.createElement('div');
-        zeile.style.display = 'flex';
-        zeile.style.alignItems = 'center';
-        zeile.style.gap = '6px';
-        const label = document.createElement('span');
-        label.style.flex = '1';
-        label.textContent = `${a.name} (${TYP_LABEL[a.typ]||a.typ})${a.ort ? ' · 📍 ' + a.ort : ''}`;
-        zeile.appendChild(label);
-        // Personalbedarf-Anzeige: rein informativ, blockiert die
-        // Interesse-Anmeldung bewusst nicht (Admin entscheidet weiter frei,
-        // z.B. für eine Warteliste oder falls doch mehr gebraucht wird).
-        if(a.benoetigte_personal !== null && a.benoetigte_personal !== undefined){
-          const bedarfSpan = document.createElement('span');
-          bedarfSpan.style.fontSize = '0.85em';
-          bedarfSpan.style.marginRight = '6px';
-          bedarfSpan.style.whiteSpace = 'nowrap';
-          const voll = a.freigeschaltete_anzahl >= a.benoetigte_personal;
-          bedarfSpan.textContent = voll ? '🔴 Voll' : `${a.freigeschaltete_anzahl}/${a.benoetigte_personal}`;
-          bedarfSpan.style.color = voll ? 'var(--awo-red)' : '#7a7266';
-          bedarfSpan.style.fontWeight = voll ? '600' : 'normal';
-          zeile.appendChild(bedarfSpan);
-        }
         const status = statusMap[a.id];
-        const btn = document.createElement('button');
-        btn.className = 'btn ghost';
-        if(status === 'interessiert'){
-          btn.textContent = 'Interesse angemeldet ✓ (zurückziehen)';
-          btn.addEventListener('click', async ()=>{
-            try{
+        const box = teamOffeneAktionBox(a, status, async ()=>{
+          try{
+            if(status === 'interessiert'){
               await epCallOhneAktion({action:'team_interesse_zurueckziehen', pass: currentAuthPass, personId: teamPersonId, aktionId: a.id});
-              zeigeTeamAktionsUebersicht('offen');
-            }catch(e){ errEl.textContent = 'Fehler: '+e.message; }
-          });
-        } else {
-          btn.textContent = 'Interesse anmelden';
-          btn.addEventListener('click', async ()=>{
-            try{
+            } else {
               await epCallOhneAktion({action:'team_interesse_anmelden', pass: currentAuthPass, personId: teamPersonId, aktionId: a.id});
-              zeigeTeamAktionsUebersicht('offen');
-            }catch(e){ errEl.textContent = 'Fehler: '+e.message; }
-          });
-        }
-        zeile.appendChild(btn);
-        box.appendChild(zeile);
-        // Vom Admin hinterlegte Info anzeigen, falls vorhanden — bewusst
-        // schon VOR der Interesse-Anmeldung sichtbar (z.B. Zeitraum, Ort,
-        // was mitzubringen ist), damit Teamende informiert entscheiden können.
-        if(a.info_fuer_interesse){
-          const info = document.createElement('p');
-          info.style.margin = '4px 0 0 0';
-          info.style.fontSize = '0.9em';
-          info.style.color = '#5a5346';
-          info.style.whiteSpace = 'pre-wrap';
-          info.textContent = a.info_fuer_interesse;
-          box.appendChild(info);
-        }
+            }
+            zeigeTeamAktionsUebersicht('offen');
+          }catch(e){ errEl.textContent = 'Fehler: '+e.message; }
+        });
         offZiel(a).appendChild(box);
       });
     }
@@ -2818,6 +2784,20 @@ document.getElementById('allgEmailWiderrufenBtn').addEventListener('click', asyn
   }
 });
 
+// 3.7.0: eine Info so, wie sie unter „Allgemein → Infos von der Leitung“ steht (Team-Ansicht und Vorschau).
+function allgInfoZeile(i, mitLoeschen){
+  const row = document.createElement('div');
+  row.style.cssText = 'padding:10px 4px; border-bottom:1px solid #eee;';
+  const delBtn = mitLoeschen ? `<button class="del" title="Entfernen" style="margin-left:8px;">✕</button>` : '';
+  row.innerHTML = `
+        <div style="white-space:pre-wrap; margin-bottom:4px;">${escapeHtml(i.text)}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; color:var(--ink-soft);">
+          <span>${fmtDateFull((i.erstellt_am||'').slice(0,10))}</span>
+          ${delBtn}
+        </div>
+      `;
+  return row;
+}
 async function renderAllgInfos(){
   const el = document.getElementById('allgInfoListe');
   el.textContent = 'Lädt…';
@@ -2830,16 +2810,7 @@ async function renderAllgInfos(){
     }
     el.innerHTML = '';
     infos.forEach(i=>{
-      const row = document.createElement('div');
-      row.style.cssText = 'padding:10px 4px; border-bottom:1px solid #eee;';
-      const delBtn = isAdmin() ? `<button class="del" title="Entfernen" style="margin-left:8px;">✕</button>` : '';
-      row.innerHTML = `
-        <div style="white-space:pre-wrap; margin-bottom:4px;">${escapeHtml(i.text)}</div>
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; color:var(--ink-soft);">
-          <span>${fmtDateFull((i.erstellt_am||'').slice(0,10))}</span>
-          ${delBtn}
-        </div>
-      `;
+      const row = allgInfoZeile(i, isAdmin());
       if(isAdmin()){
         row.querySelector('.del').addEventListener('click', async ()=>{
           try{
@@ -2855,6 +2826,14 @@ async function renderAllgInfos(){
     document.getElementById('allgError').textContent = 'Fehler beim Laden der Infos: '+e.message;
   }
 }
+document.getElementById('allgInfoVorschauBtn').addEventListener('click', ()=>{
+  const text = document.getElementById('allgInfoText').value.trim();
+  const hinweise = ['So steht die Info bei allen, die für „📋 Allgemein“ freigeschaltet sind, ganz oben unter „Infos von der Leitung“. Es gibt dazu keine Mail und keinen Hinweis aufs Handy.'];
+  const w = document.createElement('div');
+  if(text) w.appendChild(allgInfoZeile({text, erstellt_am: new Date().toISOString()}, false));
+  else hinweise.push('Noch kein Text eingetragen.');
+  teamVorschauOeffnen({titel: 'Infos von der Leitung', inhalt: w, hinweise});
+});
 document.getElementById('allgInfoAnlegenBtn').addEventListener('click', async ()=>{
   const text = document.getElementById('allgInfoText').value.trim();
   if(!text) return;
@@ -3234,11 +3213,19 @@ async function entLaden(){
   try{
     const j = await epCallOhneAktion({action:'admin_entwicklung_liste', pass: currentAuthPass});
     entCache = j.themen || [];
+    entErledigeId = null;
     entZeichnen();
+    // 3.5.0: Markierungen bleiben in dieser Ansicht sichtbar, gelten aber ab jetzt als gesehen
+    if(entCache.some(t=>t.rueckmeldung_neu)){
+      epCallOhneAktion({action:'admin_entwicklung_gelesen', pass: currentAuthPass}).then(()=>{
+        const be = document.getElementById('startEntwicklungBadge'); if(be){ be.style.display = 'none'; be.textContent = ''; }
+      }).catch(()=>{});
+    }
   }catch(e){
     el.innerHTML = '<div class="err">Konnte nicht geladen werden: ' + escapeHtml(e.message) + '</div>';
   }
 }
+let entErledigeId = null; // 3.5.0: Karte mit offenem Rückmeldungs-Feld
 function entSortiert(liste){
   const offen = liste.filter(t=>t.status !== 'erledigt').sort((x,y)=>String(y.erstellt_am).localeCompare(String(x.erstellt_am)));
   const erl = liste.filter(t=>t.status === 'erledigt').sort((x,y)=>String(y.erledigt_am).localeCompare(String(x.erledigt_am)));
@@ -3275,15 +3262,36 @@ function entZeichnen(){
         '<button class="btn ghost" type="button" data-ent="abbrechen" data-id="' + id + '" style="flex:1;">Abbrechen</button>' +
         '</div></div>';
     }
+    if(entErledigeId === t.id){
+      const wer = t.meins ? 'Du hast das Thema selbst eingetragen – es geht keine Nachricht raus.'
+        : t.benachrichtigbar ? escapeHtml(t.erstellt_von || 'Die eintragende Person') + ' sieht die Rückmeldung in der App und bekommt einen Hinweis aufs Handy (falls eingeschaltet).'
+        : 'Eingetragen ohne persönliches Konto – die Rückmeldung steht nur hier, es geht keine Nachricht raus.';
+      return '<div class="card" style="margin-bottom:8px;" data-ent-karte="' + id + '">' +
+        '<strong>' + escapeHtml(t.titel) + '</strong>' +
+        '<label style="display:block; font-size:0.85rem; color:#7a7266; margin:8px 0 4px 0;" for="entRueck_' + id + '">Rückmeldung (freiwillig)</label>' +
+        '<textarea rows="3" maxlength="2000" id="entRueck_' + id + '" data-ent-feld="rueckmeldung" placeholder="z. B. Ist in Version 3.5.0 umgesetzt." style="width:100%; box-sizing:border-box;"></textarea>' +
+        '<div class="dp-hint" style="margin:4px 0 0 0;">' + wer + ' Bitte keine Namen von Kindern, Familien oder Teamenden.</div>' +
+        '<div class="err" data-ent-fehler role="alert"></div>' +
+        '<div style="display:flex; gap:6px; margin-top:8px;">' +
+        '<button class="btn" type="button" data-ent="erledigen_ok" data-id="' + id + '" style="flex:1;">✓ Als erledigt speichern</button>' +
+        '<button class="btn ghost" type="button" data-ent="erledigen_abbrechen" data-id="' + id + '" style="flex:1;">Abbrechen</button>' +
+        '</div></div>';
+    }
     const meta = ['eingetragen von ' + escapeHtml(t.erstellt_von || '–') + ' am ' + escapeHtml(infothekDatum(t.erstellt_am))];
     if(t.geaendert_am) meta.push('geändert von ' + escapeHtml(t.geaendert_von || '–') + ' am ' + escapeHtml(infothekDatum(t.geaendert_am)));
     if(erledigt) meta.push('erledigt von ' + escapeHtml(t.erledigt_von || '–') + ' am ' + escapeHtml(infothekDatum(t.erledigt_am)));
-    return '<div class="card" style="margin-bottom:8px;' + (erledigt ? ' opacity:0.8;' : '') + '" data-ent-karte="' + id + '">' +
+    const neu = !!t.rueckmeldung_neu;
+    const rueckBlock = t.rueckmeldung
+      ? '<div class="ent-rueckmeldung" style="margin-top:6px; padding:6px 8px; border-radius:6px; background:#f7f4ee; font-size:0.9rem;">' +
+        '<div style="font-size:0.78rem; color:#7a7266;">💬 Rückmeldung von ' + escapeHtml(t.rueckmeldung_von || '–') + ' am ' + escapeHtml(infothekDatum(t.rueckmeldung_am)) + (erledigt ? '' : ' (vor dem Wiederöffnen)') + '</div>' +
+        '<div style="white-space:pre-wrap;">' + escapeHtml(t.rueckmeldung) + '</div></div>'
+      : '';
+    return '<div class="card" style="margin-bottom:8px;' + (erledigt && !neu ? ' opacity:0.8;' : '') + (neu ? ' border:2px solid var(--awo-red);' : '') + '" data-ent-karte="' + id + '"' + (neu ? ' data-ent-neu="1"' : '') + '>' +
       '<div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">' +
       '<strong style="' + (erledigt ? 'text-decoration:line-through;' : '') + '">' + escapeHtml(t.titel) + '</strong>' +
-      (erledigt ? '<span class="kd-badge">Erledigt</span>' : '<span class="kd-badge kd-gelb">Offen</span>') + '</div>' +
+      '<span>' + (neu ? '<span class="kd-badge kd-rot">Neue Rückmeldung</span> ' : '') + (erledigt ? '<span class="kd-badge">Erledigt</span>' : '<span class="kd-badge kd-gelb">Offen</span>') + '</span></div>' +
       (t.beschreibung ? '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(t.beschreibung) + '</div>' : '') +
-      '<div style="margin-top:6px; font-size:0.78rem; color:#7a7266;">' + meta.join(' · ') + '</div>' +
+      '<div style="margin-top:6px; font-size:0.78rem; color:#7a7266;">' + meta.join(' · ') + '</div>' + rueckBlock +
       '<div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">' +
       (erledigt
         ? '<button class="btn ghost" type="button" data-ent="oeffnen" data-id="' + id + '" style="' + klein + '">↩ Wieder offen</button>'
@@ -3339,7 +3347,9 @@ document.getElementById('entListe').addEventListener('click', async (ev)=>{
     const f = karte && karte.querySelector('[data-ent-fehler]');
     if(f) f.textContent = text; else document.getElementById('entError').textContent = text;
   };
-  if(art === 'bearbeiten'){ entBearbeiteId = id; entZeichnen(); return; }
+  if(art === 'bearbeiten'){ entBearbeiteId = id; entErledigeId = null; entZeichnen(); return; }
+  if(art === 'erledigen'){ entErledigeId = id; entBearbeiteId = null; entZeichnen(); const f = document.getElementById('entRueck_' + id); if(f) f.focus(); return; }
+  if(art === 'erledigen_abbrechen'){ entErledigeId = null; entZeichnen(); return; }
   if(art === 'abbrechen'){ entBearbeiteId = null; entZeichnen(); return; }
   if(art === 'loeschen'){
     if(!(await bestaetigen('Das Thema „' + t.titel + '“ endgültig löschen? Das lässt sich nicht rückgängig machen.', {ok: 'Löschen', abbrechen: 'Abbrechen', gefahr: true}))) return;
@@ -3353,8 +3363,14 @@ document.getElementById('entListe').addEventListener('click', async (ev)=>{
       const j = await epCallOhneAktion({action:'admin_entwicklung_speichern', pass: currentAuthPass, id, titel, beschreibung});
       entErsetzen(j.thema);
       entBearbeiteId = null;
-    }else if(art === 'erledigen' || art === 'oeffnen'){
-      const j = await epCallOhneAktion({action: art === 'erledigen' ? 'admin_entwicklung_erledigen' : 'admin_entwicklung_wieder_oeffnen', pass: currentAuthPass, id});
+    }else if(art === 'erledigen_ok'){
+      const rueckmeldung = (karte.querySelector('[data-ent-feld="rueckmeldung"]').value || '').trim();
+      const j = await epCallOhneAktion({action:'admin_entwicklung_erledigen', pass: currentAuthPass, id, rueckmeldung});
+      entErsetzen(j.thema);
+      entErledigeId = null;
+      if(rueckmeldung) document.getElementById('entError').textContent = j.benachrichtigt ? 'Erledigt. ' + (t.erstellt_von || 'Die eintragende Person') + ' wurde benachrichtigt.' : 'Erledigt. Die Rückmeldung steht am Thema.';
+    }else if(art === 'oeffnen'){
+      const j = await epCallOhneAktion({action:'admin_entwicklung_wieder_oeffnen', pass: currentAuthPass, id});
       entErsetzen(j.thema);
     }else if(art === 'loeschen'){
       await epCallOhneAktion({action:'admin_entwicklung_loeschen', pass: currentAuthPass, id});
@@ -3394,6 +3410,7 @@ document.getElementById('vwNachweiseZurueckBtn').addEventListener('click', zeige
 document.getElementById('vwKachelEmail').addEventListener('click', async ()=>{
   document.getElementById('vwMenu').style.display = 'none';
   document.getElementById('vwEmailView').style.display = 'block';
+  fmDaten = null; fmRendern();
   await renderVwEmail();
 });
 document.getElementById('vwEmailZurueckBtn').addEventListener('click', zeigeVwMenu);
@@ -4035,7 +4052,7 @@ async function oaOeffneAnwesenheit(aktionId, panel){
     const j = await epCallOhneAktion({action:'admin_anwesenheit_lesen', pass: currentAuthPass, aktionId});
     const vorh = new Map((j.eintraege||[]).map(e=>[e.person_id, e.anwesend]));
     const kand = new Set([...(j.teamPersonIds||[]), ...vorh.keys()]);
-    panel._daten = {aktionId, vorh, kand, erfasst: !!j.aktion.anwesenheit_erfasst_am, alle:false};
+    panel._daten = {aktionId, vorh, kand, erfasst: !!j.aktion.anwesenheit_erfasst_am, alle:false, beschraenkt: !!j.beschraenkt};
     oaAnwZeichne(panel);
   }catch(e){ panel.innerHTML = '<div style="color:#b3261e;">' + escapeHtml(e.message) + '</div>'; }
 }
@@ -4047,6 +4064,7 @@ function oaAnwZeichne(panel){
     .sort((a,b)=>(a.nachname||'').localeCompare(b.nachname||'','de') || (a.vorname||'').localeCompare(b.vorname||'','de'));
   panel.innerHTML = '<div style="background:#faf6ee; border-radius:8px; padding:8px; margin-top:6px;">' +
     '<div class="dp-hint" style="margin-top:0;">Wer war dabei? Häkchen = anwesend. Ohne Häkchen gilt als abwesend und zählt für die Ampel.</div>' +
+    (d.beschraenkt ? '<div class="dp-hint oaAnwBeschrHinweis" style="margin-top:4px;">Diese Aktion ist nur für ausgewählte Personen. In der Liste stehen nur sie; alle anderen zählen für diesen Termin nicht, außer du hakst sie als anwesend an.</div>' : '') +
     '<input type="text" class="oaAnwSuche" placeholder="Person suchen…" style="width:100%; box-sizing:border-box;" autocomplete="off">' +
     '<div class="oaAnwListe" style="max-height:320px; overflow:auto; margin-top:6px;">' +
     personen.map(p=>{
@@ -4054,7 +4072,7 @@ function oaAnwZeichne(panel){
       const name = ((p.vorname||'')+' '+(p.nachname||'')).trim();
       return '<label class="oaAnwZeile" data-name="' + escapeHtml(name.toLowerCase()) + '" style="display:block; padding:4px 0;"><input type="checkbox" class="oaAnwCb" data-id="' + escapeHtml(p.id) + '"' + (an?' checked':'') + '> ' + escapeHtml(name) + '</label>';
     }).join('') + '</div>' +
-    '<label style="display:block; margin-top:6px; font-size:0.9rem;"><input type="checkbox" class="oaAnwAlle"' + (d.alle?' checked':'') + '> Alle Personen der Kartei anzeigen (sonst nur aktuelle Teamende)</label>' +
+    '<label style="display:block; margin-top:6px; font-size:0.9rem;"><input type="checkbox" class="oaAnwAlle"' + (d.alle?' checked':'') + '> Alle Personen der Kartei anzeigen (sonst nur ' + (d.beschraenkt ? 'die Ausgewählten' : 'aktuelle Teamende') + '; Weitere zählen nur mit Häkchen)</label>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><button class="btn ghost oaAnwAlleMark" type="button">Alle anhaken</button><button class="btn ghost oaAnwKeine" type="button">Keine</button></div>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><button class="btn oaAnwSave" type="button">Speichern</button><button class="btn ghost oaAnwAbbr" type="button">Schließen</button>' +
     (d.erfasst ? '<button class="btn ghost oaAnwReset" type="button">Anwesenheit zurücksetzen</button>' : '') + '</div></div>';
@@ -4133,7 +4151,8 @@ document.getElementById('vwOberaktionenInhalt').addEventListener('click', async 
     if(t.closest('.oaAnwAlleMark')){ panel.querySelectorAll('.oaAnwZeile').forEach(z=>{ if(z.style.display!=='none') z.querySelector('.oaAnwCb').checked = true; }); return; }
     if(t.closest('.oaAnwKeine')){ panel.querySelectorAll('.oaAnwCb').forEach(cb=>cb.checked=false); return; }
     if(t.closest('.oaAnwSave')){
-      const eintraege = [...panel.querySelectorAll('.oaAnwCb')].map(cb=>({personId: cb.dataset.id, anwesend: cb.checked}));
+      // 3.8.0: Gespeichert werden die Personen der Liste (auch ohne Häkchen = abwesend) und alle Angehakten; Weitere aus der Kartei ohne Häkchen nicht.
+      const eintraege = [...panel.querySelectorAll('.oaAnwCb')].filter(cb=>cb.checked || panel._daten.kand.has(cb.dataset.id)).map(cb=>({personId: cb.dataset.id, anwesend: cb.checked}));
       if(await rufe({action:'admin_anwesenheit_speichern', aktionId: panel._daten.aktionId, eintraege}, `Anwesenheit gespeichert (${eintraege.filter(e=>e.anwesend).length} von ${eintraege.length} anwesend).`)){
         const b = await epCallOhneAktion({action:'admin_aktionen_list', pass: currentAuthPass}); oaAktionen = b.aktionen||[]; await oaZeichneDetail();
       }
@@ -5823,6 +5842,26 @@ async function zeigeInfothek(ziel){
   document.getElementById('infothekError').textContent = '';
   await renderInfothek();
 }
+// 3.6.0: eine Seite so, wie Teamende sie sehen. Gemeinsamer Baustein für die Team-Ansicht und die Vorschau der Leitung.
+function infothekKatUeberschriftHtml(kategorie){
+  return '<h3 style="margin:16px 0 6px; font-size:0.95rem; color:#7a7266;">' + escapeHtml(infothekKatLabel(kategorie)) + '</h3>';
+}
+function infothekSeiteHtml(s, o){
+  const notfall = s.kategorie === 'notfall';
+  let fuss = '<div style="margin-top:10px; font-size:0.78rem; color:#7a7266;">Stand ' + escapeHtml(infothekDatum(s.aktualisiert_am)) + ' · Fassung ' + escapeHtml(String(s.version)) + '</div>';
+  if(s.pflicht && o.kannBestaetigen){
+    fuss += s.bestaetigt
+      ? '<div style="margin-top:8px; color:#4C7A4C; font-weight:600;">✓ Zur Kenntnis genommen</div>'
+      : '<button class="btn" type="button" data-infothek-bestaetigen="1" data-seite="' + escapeHtml(s.id) + '" data-version="' + escapeHtml(String(s.version)) + '" style="margin-top:8px; width:100%;">Zur Kenntnis genommen</button>';
+  }else if(s.pflicht && o.offline){
+    fuss += '<div style="margin-top:8px; font-size:0.85rem; color:#b45309;">Bestätigen kannst du wieder mit Verbindung.</div>';
+  }
+  const kopf = (s.pflicht && o.kannBestaetigen && !s.bestaetigt) ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.72rem; font-weight:700; vertical-align:middle;">bitte bestätigen</span>' : '';
+  return '<details data-id="' + escapeHtml(s.id) + '" ' + (o.istOffen ? 'open ' : '') +
+    'style="border:1px solid ' + (notfall ? '#b42318' : '#e5ddd0') + '; border-radius:10px; padding:2px 12px; margin:0 0 8px 0; background:' + (notfall ? '#fdf1f2' : '#fff') + ';">' +
+    '<summary style="cursor:pointer; font-weight:600; padding:10px 0;">' + escapeHtml(s.titel) + kopf + '</summary>' +
+    '<div style="white-space:pre-wrap; line-height:1.5; font-size:0.95rem;">' + infothekTextHtml(s.inhalt) + '</div>' + fuss + '<div style="height:10px;"></div></details>';
+}
 async function renderInfothek(){
   const liste = document.getElementById('infothekListe');
   const errEl = document.getElementById('infothekError');
@@ -5867,24 +5906,12 @@ async function renderInfothek(){
   let letzteKat = null;
   seiten.forEach(s=>{
     if(s.kategorie !== letzteKat){
-      html += '<h3 style="margin:16px 0 6px; font-size:0.95rem; color:#7a7266;">' + escapeHtml(infothekKatLabel(s.kategorie)) + '</h3>';
+      html += infothekKatUeberschriftHtml(s.kategorie);
       letzteKat = s.kategorie;
     }
     const notfall = s.kategorie === 'notfall';
     const istOffen = offeneIds.has(s.id) || (notfall && offeneIds.size === 0 && !liste.dataset.geladen);
-    let fuss = '<div style="margin-top:10px; font-size:0.78rem; color:#7a7266;">Stand ' + escapeHtml(infothekDatum(s.aktualisiert_am)) + ' · Fassung ' + escapeHtml(String(s.version)) + '</div>';
-    if(s.pflicht && kannBestaetigen){
-      fuss += s.bestaetigt
-        ? '<div style="margin-top:8px; color:#4C7A4C; font-weight:600;">✓ Zur Kenntnis genommen</div>'
-        : '<button class="btn" type="button" data-infothek-bestaetigen="1" data-seite="' + escapeHtml(s.id) + '" data-version="' + escapeHtml(String(s.version)) + '" style="margin-top:8px; width:100%;">Zur Kenntnis genommen</button>';
-    }else if(s.pflicht && r.offline){
-      fuss += '<div style="margin-top:8px; font-size:0.85rem; color:#b45309;">Bestätigen kannst du wieder mit Verbindung.</div>';
-    }
-    const kopf = (s.pflicht && kannBestaetigen && !s.bestaetigt) ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.72rem; font-weight:700; vertical-align:middle;">bitte bestätigen</span>' : '';
-    html += '<details data-id="' + escapeHtml(s.id) + '" ' + (istOffen ? 'open ' : '') +
-      'style="border:1px solid ' + (notfall ? '#b42318' : '#e5ddd0') + '; border-radius:10px; padding:2px 12px; margin:0 0 8px 0; background:' + (notfall ? '#fdf1f2' : '#fff') + ';">' +
-      '<summary style="cursor:pointer; font-weight:600; padding:10px 0;">' + escapeHtml(s.titel) + kopf + '</summary>' +
-      '<div style="white-space:pre-wrap; line-height:1.5; font-size:0.95rem;">' + infothekTextHtml(s.inhalt) + '</div>' + fuss + '<div style="height:10px;"></div></details>';
+    html += infothekSeiteHtml(s, {istOffen, kannBestaetigen, offline: r.offline});
   });
   liste.innerHTML = html;
   liste.dataset.geladen = '1';
@@ -5971,6 +5998,144 @@ document.getElementById('notfallOfflineBtnLock').addEventListener('click', ()=>z
 document.getElementById('notfallOfflineBtnTeamId').addEventListener('click', ()=>zeigeNotfallOffline('teamId'));
 window.addEventListener('online', function(){ notfallNetzFehler = false; notfallOfflineKnoepfeAktualisieren(); });
 window.addEventListener('offline', notfallOfflineKnoepfeAktualisieren);
+
+// ================================================================
+// 3.6.0: VORSCHAU „So sieht es das Team“
+// Zeigt den gerade bearbeiteten Inhalt mit denselben Bausteinen wie die Team-Ansicht,
+// auch ungespeichert. Kein Serveraufruf, nichts wird gespeichert oder gesendet.
+// Knöpfe und Links in der Vorschau sind Attrappen (kein Anruf, kein Klick).
+// ================================================================
+let tvVorherFokus = null;
+function teamVorschauKnopf(id){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn ghost'; b.id = id;
+  b.style.cssText = 'width:100%; margin:8px 0 4px 0;';
+  b.textContent = '👁 Vorschau für das Team';
+  return b;
+}
+function teamVorschauTaste(ev){
+  if(ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); teamVorschauSchliessen(); }
+}
+function teamVorschauSchliessen(){
+  const ov = document.getElementById('tvOverlay');
+  if(ov) ov.remove();
+  document.removeEventListener('keydown', teamVorschauTaste, true);
+  const f = tvVorherFokus;
+  tvVorherFokus = null;
+  if(f && typeof f.focus === 'function'){ try{ f.focus(); }catch(e){} }
+}
+// o: {titel, inhalt (HTML-Text aus escapenden Bausteinen oder ein Element), hinweise: [Text], wer: 'das Team'}
+function teamVorschauOeffnen(o){
+  const alt = document.getElementById('tvOverlay');
+  if(alt) alt.remove();
+  if(!tvVorherFokus) tvVorherFokus = document.activeElement;
+  const ov = document.createElement('div');
+  ov.id = 'tvOverlay';
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.setAttribute('aria-labelledby', 'tvTitel');
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg';
+  const kopf = document.createElement('div');
+  kopf.className = 'tv-kopf';
+  const h = document.createElement('h3');
+  h.id = 'tvTitel';
+  h.textContent = '👁 Vorschau – ' + (o.kopf || ('so sieht es ' + (o.wer || 'das Team'))) + ' (nicht gespeichert)';
+  const x = document.createElement('button');
+  x.type = 'button'; x.className = 'tv-x'; x.id = 'tvSchliessenX'; x.setAttribute('aria-label', 'Vorschau schließen'); x.textContent = '✕';
+  kopf.appendChild(h); kopf.appendChild(x);
+  dlg.appendChild(kopf);
+  if(o.titel){
+    const w = document.createElement('p');
+    w.className = 'tv-was';
+    w.textContent = o.titel;
+    dlg.appendChild(w);
+  }
+  if(o.hinweise && o.hinweise.length){
+    const ul = document.createElement('ul');
+    ul.className = 'tv-hinweise';
+    o.hinweise.forEach(t=>{ const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    dlg.appendChild(ul);
+  }
+  const rahmen = document.createElement('div');
+  rahmen.className = 'tv-rahmen';
+  rahmen.id = 'tvInhalt';
+  if(typeof o.inhalt === 'string') rahmen.innerHTML = o.inhalt;
+  else if(o.inhalt) rahmen.appendChild(o.inhalt);
+  // Attrappen: nichts in der Vorschau löst etwas aus
+  rahmen.querySelectorAll('button, input, select, textarea').forEach(el=>{
+    el.disabled = true;
+    el.tabIndex = -1;
+    Array.prototype.slice.call(el.attributes).forEach(at=>{ if(at.name.indexOf('data-') === 0) el.removeAttribute(at.name); });
+  });
+  rahmen.querySelectorAll('[role="alert"]').forEach(el=>el.removeAttribute('role'));
+  rahmen.addEventListener('click', ev=>{ if(ev.target.closest('a')) ev.preventDefault(); });
+  dlg.appendChild(rahmen);
+  const fuss = document.createElement('div');
+  fuss.className = 'tv-fuss';
+  const zu = document.createElement('button');
+  zu.type = 'button'; zu.className = 'btn'; zu.id = 'tvSchliessenBtn'; zu.textContent = 'Schließen';
+  fuss.appendChild(zu);
+  dlg.appendChild(fuss);
+  ov.appendChild(dlg);
+  x.addEventListener('click', teamVorschauSchliessen);
+  zu.addEventListener('click', teamVorschauSchliessen);
+  ov.addEventListener('click', ev=>{ if(ev.target === ov) teamVorschauSchliessen(); });
+  document.addEventListener('keydown', teamVorschauTaste, true);
+  document.body.appendChild(ov);
+  x.focus();
+}
+
+// 3.6.0: eine Aktion in "Weitere Aktionen" (Team-Ansicht und Vorschau der Leitung).
+// beiKlick: Funktion für "Interesse anmelden"/"zurückziehen"; null = kein Klick (Vorschau).
+function teamOffeneAktionBox(a, status, beiKlick){
+  const TEAM_TYP_LABEL = {ferienfreizeit:'Ferienfreizeit', tagesausflug:'Tagesausflug', wochenendfahrt:'Wochenendfahrt', gruppenstunde:'Gruppenstunde'};
+  const box = document.createElement('div');
+  box.style.marginBottom = '10px';
+  box.style.paddingBottom = '10px';
+  box.style.borderBottom = '1px solid #e5ddd0';
+  const zeile = document.createElement('div');
+  zeile.style.display = 'flex';
+  zeile.style.alignItems = 'center';
+  zeile.style.gap = '6px';
+  const label = document.createElement('span');
+  label.style.flex = '1';
+  label.textContent = `${a.name} (${TEAM_TYP_LABEL[a.typ]||a.typ})${a.ort ? ' · 📍 ' + a.ort : ''}`;
+  zeile.appendChild(label);
+  // Personalbedarf-Anzeige: rein informativ, blockiert die
+  // Interesse-Anmeldung bewusst nicht (Admin entscheidet weiter frei,
+  // z.B. für eine Warteliste oder falls doch mehr gebraucht wird).
+  if(a.benoetigte_personal !== null && a.benoetigte_personal !== undefined){
+    const bedarfSpan = document.createElement('span');
+    bedarfSpan.style.fontSize = '0.85em';
+    bedarfSpan.style.marginRight = '6px';
+    bedarfSpan.style.whiteSpace = 'nowrap';
+    const voll = a.freigeschaltete_anzahl >= a.benoetigte_personal;
+    bedarfSpan.textContent = voll ? '🔴 Voll' : `${a.freigeschaltete_anzahl}/${a.benoetigte_personal}`;
+    bedarfSpan.style.color = voll ? 'var(--awo-red)' : '#7a7266';
+    bedarfSpan.style.fontWeight = voll ? '600' : 'normal';
+    zeile.appendChild(bedarfSpan);
+  }
+  const btn = document.createElement('button');
+  btn.className = 'btn ghost';
+  btn.textContent = status === 'interessiert' ? 'Interesse angemeldet ✓ (zurückziehen)' : 'Interesse anmelden';
+  if(beiKlick) btn.addEventListener('click', beiKlick);
+  zeile.appendChild(btn);
+  box.appendChild(zeile);
+  // Vom Admin hinterlegte Info anzeigen, falls vorhanden — bewusst
+  // schon VOR der Interesse-Anmeldung sichtbar (z.B. Zeitraum, Ort,
+  // was mitzubringen ist), damit Teamende informiert entscheiden können.
+  if(a.info_fuer_interesse){
+    const info = document.createElement('p');
+    info.style.margin = '4px 0 0 0';
+    info.style.fontSize = '0.9em';
+    info.style.color = '#5a5346';
+    info.style.whiteSpace = 'pre-wrap';
+    info.textContent = a.info_fuer_interesse;
+    box.appendChild(info);
+  }
+  return box;
+}
 
 // ---------- Leitung: Verwaltung → Sicherheit & Notfall ----------
 async function oeffneVwInfothek(){
@@ -6066,6 +6231,21 @@ function infothekEditorOeffnen(seite){
   hinweis.style.cssText = 'font-size:0.8rem; color:#7a7266; margin:8px 0;';
   hinweis.textContent = 'Keine Namen von Kindern oder Teamenden eintragen. Telefonnummern nur, wenn sie dienstlich sind oder die Person zugestimmt hat. Ändert sich Titel oder Text einer Seite, wird die Bestätigung für alle erneut fällig.';
   karte.appendChild(hinweis);
+  // 3.6.0: Vorschau mit dem aktuellen Formularinhalt (auch ungespeichert), ohne Serveraufruf
+  const vorschau = teamVorschauKnopf('ithVorschauBtn');
+  karte.appendChild(vorschau);
+  vorschau.addEventListener('click', ()=>{
+    const t = titel.value.trim();
+    const inh = text.value.replace(/\r\n/g, '\n').trim();
+    const geaendert = !seite || seite.titel !== t || seite.inhalt !== inh;
+    const s = {id: 'vorschau', kategorie: kat.value, titel: t || '(noch ohne Titel)', inhalt: inh, pflicht: pfl.checked, bestaetigt: false,
+      version: seite ? (geaendert ? seite.version + 1 : seite.version) : 1, aktualisiert_am: new Date().toISOString()};
+    const hinweise = [];
+    if(!seite || seite.status !== 'freigegeben') hinweise.push('Diese Seite ist ein Entwurf. Das Team sieht sie erst, wenn du sie freigibst.');
+    if(seite && seite.status === 'freigegeben' && seite.pflicht && geaendert) hinweise.push('Nach dem Speichern gilt eine neue Fassung: Alle Teamenden müssen die Seite erneut bestätigen.');
+    if(s.pflicht) hinweise.push('Der Knopf „Zur Kenntnis genommen“ ist hier nur eine Attrappe.');
+    teamVorschauOeffnen({titel: 'Sicherheit & Notfall: ' + s.titel, inhalt: infothekKatUeberschriftHtml(s.kategorie) + infothekSeiteHtml(s, {istOffen: true, kannBestaetigen: true, offline: false}), hinweise});
+  });
   const err = document.createElement('div');
   err.className = 'err'; err.setAttribute('role', 'alert');
   karte.appendChild(err);
@@ -6174,8 +6354,17 @@ const MELDUNG_KATEGORIE_HINWEIS = {
 let meldungZurueckZiel = 'team';   // 'team' = Übersicht der Teamenden, 'login' = Namensabfrage
 let meldungNurAnonym = false;
 
+// 3.2.0: Admins melden über ihr Konto in der Team-Rolle (ansicht 'team'); der Server setzt die Person selbst
+// bzw. verwirft sie bei anonymen Meldungen.
+let meldungAlsAdmin = false;
+function meldungAdminMoeglich(){
+  return userRole === 'admin' && !!adminKontoModus && Array.isArray(kontoRollenListe) && kontoRollenListe.indexOf('team') >= 0;
+}
+function meldungMit(payload){ return meldungAlsAdmin ? {...payload, ansicht: 'team'} : payload; }
 function meldungIdentifiziert(){
-  return userRole === 'team' && !!teamPersonId && !!personToken;
+  if(meldungAlsAdmin) return meldungAdminMoeglich();
+  // 3.2.0: mit persönlichem Zugang (Konto) gibt es kein personToken; die Identität kommt vom Server.
+  return userRole === 'team' && !!teamPersonId && (!!personToken || !!adminKontoModus);
 }
 function meldungKategorieHinweisZeigen(){
   document.getElementById('meldungKategorieHinweis').textContent = MELDUNG_KATEGORIE_HINWEIS[document.getElementById('meldungKategorie').value] || '';
@@ -6189,7 +6378,9 @@ function zeigeMeldungBereich(welcher){
 }
 function zeigeMeldungScreen(ziel){
   meldungZurueckZiel = ziel || 'team';
-  meldungNurAnonym = !(meldungZurueckZiel === 'team' && meldungIdentifiziert());
+  meldungAlsAdmin = meldungZurueckZiel === 'admin';
+  meldungNurAnonym = !((meldungZurueckZiel === 'team' || meldungZurueckZiel === 'admin') && meldungIdentifiziert());
+  document.getElementById('meldungAdminHinweis').style.display = meldungAlsAdmin ? 'block' : 'none';
   alleAuswahlScreensAusblenden();
   document.getElementById('meldungScreen').style.display = 'grid';
   document.getElementById('meldungText').value = '';
@@ -6207,6 +6398,7 @@ document.getElementById('teamIdMeldungBtn').addEventListener('click', ()=>zeigeM
 document.getElementById('meldungZurueckBtn').addEventListener('click', ()=>{
   document.getElementById('meldungText').value = '';
   alleAuswahlScreensAusblenden();
+  if(meldungZurueckZiel === 'admin'){ meldungAlsAdmin = false; zeigeVerwaltung().then(oeffneVwMeldungen); return; }
   if(meldungZurueckZiel === 'login') zeigeTeamIdentifikation(); else zeigeTeamAktionsUebersicht();
 });
 document.getElementById('meldungNochEineBtn').addEventListener('click', ()=>zeigeMeldungScreen(meldungZurueckZiel));
@@ -6231,9 +6423,9 @@ document.getElementById('meldungSendenBtn').addEventListener('click', async ()=>
       try{
         if(anonym){
           // Bewusst epCallRoh: kein personToken, kein Name. Nur das Team-Passwort weist aus, dass es Teamende sind.
-          await epCallRoh({action:'meldung_anonym_senden', pass: currentAuthPass, kategorie, text, trotzdem});
+          await epCallRoh(meldungMit({action:'meldung_anonym_senden', pass: currentAuthPass, kategorie, text, trotzdem}));
         }else{
-          await epCallOhneAktion({action:'meldung_senden', pass: currentAuthPass, kategorie, text, trotzdem});
+          await epCallOhneAktion(meldungMit({action:'meldung_senden', pass: currentAuthPass, kategorie, text, trotzdem}));
         }
         break;
       }catch(e){
@@ -6266,12 +6458,21 @@ async function aktualisiereMeldungNeuBadge(){
   const el = document.getElementById('teamMeldungNeuBadge');
   if(!el) return;
   el.style.display = 'none';
-  if(userRole !== 'team' || !teamPersonId || !personToken) return;
+  if(userRole !== 'team' || !teamPersonId || !(personToken || adminKontoModus)) return;
   try{
     const r = await epCallOhneAktion({action:'meldungen_meine_zaehler', pass: currentAuthPass});
     const n = r && r.anzahl ? r.anzahl : 0;
     if(n > 0){ el.textContent = n === 1 ? 'Neue Antwort' : n + ' neue Antworten'; el.style.display = 'inline-block'; }
   }catch(e){ /* nicht kritisch, z.B. ohne Verbindung: keine Markierung */ }
+}
+// 3.6.0: eine Meldung unter "Meine Meldungen" (Team-Ansicht und Vorschau der Leitung)
+function meineMeldungKarteHtml(m){
+  return '<div class="card" style="margin-bottom:8px;' + (m.antwort_neu ? ' border-color:#b42318;' : '') + '">' +
+    '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + (m.antwort_neu ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.7rem; font-weight:700;">Neue Antwort</span>' : '') + '</strong>' +
+    '<span style="font-size:0.8rem; color:#7a7266;">' + escapeHtml(infothekDatum(m.datum)) + ' · ' + escapeHtml(MELDUNG_STATUS_TEXT[m.status] || m.status) + '</span></div>' +
+    '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(m.text) + '</div>' +
+    (m.antwort ? '<div style="margin-top:8px; padding:8px 10px; background:#eef6ee; border-radius:8px; font-size:0.9rem;"><strong>Antwort der Leitung:</strong><br><span style="white-space:pre-wrap;">' + escapeHtml(m.antwort) + '</span></div>' : '') +
+    '<button class="btn ghost" type="button" data-meldung-zurueck="' + escapeHtml(m.id) + '" style="margin-top:8px; font-size:0.78rem; padding:3px 10px;">Zurückziehen (löschen)</button></div>';
 }
 async function renderMeineMeldungen(){
   const el = document.getElementById('meldungMeineListe');
@@ -6279,23 +6480,16 @@ async function renderMeineMeldungen(){
   errEl.textContent = '';
   el.textContent = 'Lädt…';
   try{
-    const json = await epCallOhneAktion({action:'meldungen_meine_liste', pass: currentAuthPass});
+    const json = await epCallOhneAktion(meldungMit({action:'meldungen_meine_liste', pass: currentAuthPass}));
     const liste = json.meldungen || [];
     if(!liste.length){
       el.innerHTML = '<p style="color:#7a7266;">Du hast noch keine Meldung mit deinem Namen gesendet.</p>';
       return;
     }
-    el.innerHTML = liste.map(m=>
-      '<div class="card" style="margin-bottom:8px;' + (m.antwort_neu ? ' border-color:#b42318;' : '') + '">' +
-      '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + (m.antwort_neu ? ' <span style="background:#b42318; color:#fff; border-radius:999px; padding:1px 8px; font-size:0.7rem; font-weight:700;">Neue Antwort</span>' : '') + '</strong>' +
-      '<span style="font-size:0.8rem; color:#7a7266;">' + escapeHtml(infothekDatum(m.datum)) + ' · ' + escapeHtml(MELDUNG_STATUS_TEXT[m.status] || m.status) + '</span></div>' +
-      '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(m.text) + '</div>' +
-      (m.antwort ? '<div style="margin-top:8px; padding:8px 10px; background:#eef6ee; border-radius:8px; font-size:0.9rem;"><strong>Antwort der Leitung:</strong><br><span style="white-space:pre-wrap;">' + escapeHtml(m.antwort) + '</span></div>' : '') +
-      '<button class="btn ghost" type="button" data-meldung-zurueck="' + escapeHtml(m.id) + '" style="margin-top:8px; font-size:0.78rem; padding:3px 10px;">Zurückziehen (löschen)</button></div>'
-    ).join('');
+    el.innerHTML = liste.map(meineMeldungKarteHtml).join('');
     // gesehen: Markierung zurücksetzen (die "Neu"-Kennzeichen oben bleiben bis zum Schließen der Ansicht stehen)
     if(liste.some(m=>m.antwort_neu)){
-      epCallOhneAktion({action:'meldungen_meine_gelesen', pass: currentAuthPass}).then(aktualisiereMeldungNeuBadge).catch(()=>{});
+      epCallOhneAktion(meldungMit({action:'meldungen_meine_gelesen', pass: currentAuthPass})).then(aktualisiereMeldungNeuBadge).catch(()=>{});
     }
   }catch(e){
     el.textContent = '';
@@ -6307,7 +6501,7 @@ document.getElementById('meldungMeineListe').addEventListener('click', async (ev
   if(!b) return;
   if(!(await bestaetigen('Diese Meldung zurückziehen? Sie wird für die Leitung gelöscht.', {ok: 'Zurückziehen', abbrechen: 'Abbrechen', gefahr: true}))) return;
   try{
-    await epCallOhneAktion({action:'meldung_zurueckziehen', pass: currentAuthPass, id: b.dataset.meldungZurueck});
+    await epCallOhneAktion(meldungMit({action:'meldung_zurueckziehen', pass: currentAuthPass, id: b.dataset.meldungZurueck}));
     await renderMeineMeldungen();
   }catch(e){
     document.getElementById('meldungMeineError').textContent = 'Nicht zurückgezogen: ' + e.message;
@@ -6320,6 +6514,7 @@ function aktualisiereMeldungenBadge(){ return aktualisiereSicherheitsUebersicht(
 async function oeffneVwMeldungen(){
   document.getElementById('vwMenu').style.display = 'none';
   document.getElementById('vwMeldungenView').style.display = 'block';
+  document.getElementById('vwMeldungSelbstBtn').style.display = meldungAdminMoeglich() ? 'block' : 'none';
   await renderVwMeldungen();
 }
 async function renderVwMeldungen(){
@@ -6335,11 +6530,32 @@ async function renderVwMeldungen(){
     el.textContent = 'Fehler beim Laden: ' + e.message;
   }
 }
+// 3.2.0: Priorität (nur Leitung). Reihenfolge für die Sortierung: hoch, mittel, niedrig, nicht eingestuft.
+const MELDUNG_PRIO_TEXT = {hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig'};
+const MELDUNG_PRIO_RANG = {hoch: 0, mittel: 1, niedrig: 2};
+const MELDUNG_STATUS_RANG = {neu: 0, in_bearbeitung: 1, erledigt: 2};
+function meldungPrioBadge(p){
+  if(p === 'hoch') return '<span class="kd-badge kd-rot" title="Priorität">Priorität hoch</span>';
+  if(p === 'mittel') return '<span class="kd-badge kd-gelb" title="Priorität">Priorität mittel</span>';
+  if(p === 'niedrig') return '<span class="kd-badge" title="Priorität">Priorität niedrig</span>';
+  return '<span class="kd-badge" title="Priorität" style="opacity:0.7;">nicht eingestuft</span>';
+}
+function meldungenAdminSortieren(liste){
+  // stabil: innerhalb gleichen Status nach Priorität, sonst die Server-Reihenfolge (neueste zuerst)
+  return liste.map((m, i)=>({m, i})).sort((a, b)=>{
+    const s = (MELDUNG_STATUS_RANG[a.m.status] ?? 9) - (MELDUNG_STATUS_RANG[b.m.status] ?? 9);
+    if(s) return s;
+    const p = (MELDUNG_PRIO_RANG[a.m.prioritaet] ?? 3) - (MELDUNG_PRIO_RANG[b.m.prioritaet] ?? 3);
+    return p || (a.i - b.i);
+  }).map(x=>x.m);
+}
 function meldungenAdminZeichnen(){
   const el = document.getElementById('vwMeldungenInhalt');
   const f = document.getElementById('vwMeldungenFilter').value;
-  const liste = meldungenAdminCache.filter(m=>
-    f === 'alle' ? true : f === 'neu' ? m.status === 'neu' : f === 'erledigt' ? m.status === 'erledigt' : m.status !== 'erledigt');
+  const pf = document.getElementById('vwMeldungenPrioFilter').value;
+  const liste = meldungenAdminSortieren(meldungenAdminCache.filter(m=>
+    (f === 'alle' ? true : f === 'neu' ? m.status === 'neu' : f === 'erledigt' ? m.status === 'erledigt' : m.status !== 'erledigt') &&
+    (pf === '' ? true : pf === '__keine' ? !m.prioritaet : m.prioritaet === pf)));
   const neu = meldungenAdminCache.filter(m=>m.status === 'neu').length;
   document.getElementById('vwMeldungenStatus').textContent = meldungenAdminCache.length + ' Meldungen insgesamt, davon ' + neu + ' neu.';
   if(!liste.length){
@@ -6351,7 +6567,7 @@ function meldungenAdminZeichnen(){
     const von = m.anonym ? '<span class="kd-badge">anonym</span>' : '<span style="font-size:0.82rem;">von <strong>' + escapeHtml(m.verfasser || '') + '</strong></span>';
     return '<div class="card" style="margin-bottom:8px;">' +
       '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">' +
-      '<div><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + '</strong> ' + stBadge + '</div>' +
+      '<div><strong>' + escapeHtml(MELDUNG_KATEGORIEN[m.kategorie] || m.kategorie) + '</strong> ' + stBadge + ' ' + meldungPrioBadge(m.prioritaet) + '</div>' +
       '<div style="font-size:0.8rem; color:#7a7266;">' + escapeHtml(infothekDatum(m.datum)) + ' · ' + von + '</div></div>' +
       '<div style="white-space:pre-wrap; margin-top:6px; font-size:0.92rem;">' + escapeHtml(m.text) + '</div>' +
       (m.notiz_intern ? '<div style="margin-top:6px; font-size:0.82rem; color:#7a7266;"><strong>Interne Notiz:</strong> <span style="white-space:pre-wrap;">' + escapeHtml(m.notiz_intern) + '</span></div>' : '') +
@@ -6382,6 +6598,11 @@ function meldungEditorOeffnen(m){
   Object.keys(MELDUNG_STATUS_TEXT).forEach(k=>{ const o = document.createElement('option'); o.value = k; o.textContent = MELDUNG_STATUS_TEXT[k]; status.appendChild(o); });
   status.value = m.status;
   feld('Status', status);
+  const prio = document.createElement('select');
+  prio.style.width = '100%';
+  [['', 'Nicht eingestuft'], ['hoch', 'Hoch'], ['mittel', 'Mittel'], ['niedrig', 'Niedrig']].forEach(([v, t])=>{ const o = document.createElement('option'); o.value = v; o.textContent = t; prio.appendChild(o); });
+  prio.value = m.prioritaet || '';
+  feld('Priorität (sieht nur die Leitung)', prio);
   const notiz = document.createElement('textarea');
   notiz.rows = 4; notiz.maxLength = 2000; notiz.style.cssText = 'width:100%; box-sizing:border-box;';
   notiz.value = m.notiz_intern || '';
@@ -6392,6 +6613,17 @@ function meldungEditorOeffnen(m){
     antwort.rows = 4; antwort.maxLength = 2000; antwort.style.cssText = 'width:100%; box-sizing:border-box;';
     antwort.value = m.antwort || '';
     feld('Antwort an ' + (m.verfasser || 'die Verfasserin / den Verfasser') + ' (sieht nur diese Person)', antwort);
+    const mldVorschau = teamVorschauKnopf('mldVorschauBtn');
+    karte.appendChild(mldVorschau);
+    mldVorschau.addEventListener('click', ()=>{
+      const neu = antwort.value.trim();
+      const neuMarke = neu !== '' && neu !== String(m.antwort || '');
+      const hinweise = ['So sieht die Person die Meldung unter „Meine Meldungen“. Priorität und interne Notiz sieht sie nie.'];
+      if(neuMarke) hinweise.push('Nach dem Speichern bekommt die Person die Markierung „Neue Antwort“ und einen Hinweis aufs Handy (ohne den Text).');
+      if(!neu) hinweise.push('Ohne Antwort sieht die Person nur den Status.');
+      teamVorschauOeffnen({titel: 'Antwort auf Meldung', wer: 'die Person', hinweise,
+        inhalt: meineMeldungKarteHtml({id: 'vorschau', kategorie: m.kategorie, datum: m.datum, status: status.value, text: m.text, antwort: neu || null, antwort_neu: neuMarke})});
+    });
   }else{
     const h = document.createElement('p');
     h.style.cssText = 'font-size:0.82rem; color:#7a7266; margin:10px 0 0 0;';
@@ -6419,7 +6651,7 @@ function meldungEditorOeffnen(m){
     err.textContent = '';
     sp.disabled = true;
     try{
-      await epCallOhneAktion({action:'admin_meldung_bearbeiten', pass: currentAuthPass, id: m.id, status: status.value, notiz_intern: notiz.value, antwort: antwort ? antwort.value : ''});
+      await epCallOhneAktion({action:'admin_meldung_bearbeiten', pass: currentAuthPass, id: m.id, status: status.value, prioritaet: prio.value, notiz_intern: notiz.value, antwort: antwort ? antwort.value : ''});
       await renderVwMeldungen();
       aktualisiereMeldungenBadge();
     }catch(e){
@@ -6433,6 +6665,8 @@ function meldungEditorOeffnen(m){
 document.getElementById('vwKachelMeldungen').addEventListener('click', oeffneVwMeldungen);
 document.getElementById('vwMeldungenZurueckBtn').addEventListener('click', ()=>{ zeigeVwMenu(); });
 document.getElementById('vwMeldungenFilter').addEventListener('change', meldungenAdminZeichnen);
+document.getElementById('vwMeldungenPrioFilter').addEventListener('change', meldungenAdminZeichnen);
+document.getElementById('vwMeldungSelbstBtn').addEventListener('click', ()=>{ if(meldungAdminMoeglich()) zeigeMeldungScreen('admin'); });
 document.getElementById('vwMeldungenInhalt').addEventListener('click', async (ev)=>{
   const b = ev.target.closest('[data-mld]');
   if(!b) return;
@@ -6460,6 +6694,11 @@ let massnahmeVorgabeMeldung = null;   // wird gesetzt, wenn aus einer Meldung he
 function krisenBannerSetzen(elId, krise, offlineStand){
   const el = document.getElementById(elId);
   if(!el) return;
+  krisenBannerFuellen(el, krise, offlineStand);
+}
+// 3.6.0: gemeinsamer Baustein für das Team-Banner und die Vorschau der Leitung
+const KRISEN_BANNER_STIL = 'background:#b42318; color:#fff; border-radius:10px; padding:10px 12px; margin:0 0 12px 0; text-align:left; font-size:0.92rem;';
+function krisenBannerFuellen(el, krise, offlineStand){
   if(!krise || !krise.aktiv || !krise.text){ el.style.display = 'none'; el.textContent = ''; return; }
   el.textContent = '';
   const k = document.createElement('strong');
@@ -6474,6 +6713,23 @@ function krisenBannerSetzen(elId, krise, offlineStand){
   }
   el.style.display = 'block';
 }
+// 3.6.0: Bausteine für "Das haben wir verbessert" (Team-Ansicht und Vorschau der Leitung)
+function massnahmenTeamUeberschrift(){
+  const h = document.createElement('h3');
+  h.style.cssText = 'margin:0 0 6px; font-size:0.95rem; color:#7a7266;';
+  h.textContent = '🛠️ Das haben wir verbessert';
+  return h;
+}
+function massnahmeTeamKarte(m){
+  const d = document.createElement('div');
+  d.style.cssText = 'border:1px solid #e5ddd0; border-radius:10px; padding:8px 12px; margin:0 0 8px 0; background:#fff; white-space:pre-wrap; font-size:0.92rem;';
+  const st = document.createElement('span');
+  st.style.cssText = 'font-size:0.75rem; font-weight:700; margin-right:6px; color:' + (m.status === 'erledigt' ? '#4C7A4C' : '#b45309') + ';';
+  st.textContent = m.status === 'erledigt' ? '✓ erledigt' : '⏳ in Arbeit';
+  d.appendChild(st);
+  d.appendChild(document.createTextNode(m.team_text));
+  return d;
+}
 // "Das haben wir verbessert": Rückmeldungen der Leitung, ohne Bezug zu einzelnen Meldungen.
 async function renderInfothekMassnahmen(offline){
   const el = document.getElementById('infothekMassnahmen');
@@ -6484,20 +6740,8 @@ async function renderInfothekMassnahmen(offline){
     const j = await epCallOhneAktion({action:'massnahmen_team_liste', pass: currentAuthPass});
     const liste = j.massnahmen || [];
     if(!liste.length) return;
-    const h = document.createElement('h3');
-    h.style.cssText = 'margin:0 0 6px; font-size:0.95rem; color:#7a7266;';
-    h.textContent = '🛠️ Das haben wir verbessert';
-    el.appendChild(h);
-    liste.forEach(m=>{
-      const d = document.createElement('div');
-      d.style.cssText = 'border:1px solid #e5ddd0; border-radius:10px; padding:8px 12px; margin:0 0 8px 0; background:#fff; white-space:pre-wrap; font-size:0.92rem;';
-      const st = document.createElement('span');
-      st.style.cssText = 'font-size:0.75rem; font-weight:700; margin-right:6px; color:' + (m.status === 'erledigt' ? '#4C7A4C' : '#b45309') + ';';
-      st.textContent = m.status === 'erledigt' ? '✓ erledigt' : '⏳ in Arbeit';
-      d.appendChild(st);
-      d.appendChild(document.createTextNode(m.team_text));
-      el.appendChild(d);
-    });
+    el.appendChild(massnahmenTeamUeberschrift());
+    liste.forEach(m=>{ el.appendChild(massnahmeTeamKarte(m)); });
     el.style.display = 'block';
   }catch(e){ /* nicht kritisch: dann eben ohne diesen Block */ }
 }
@@ -6514,6 +6758,10 @@ async function aktualisiereSicherheitsUebersicht(){
     const bf = document.getElementById('vwFristenBadge');
     const fAnz = (j.fristen_ueberfaellig || 0) + (j.fristen_bald || 0);
     if(bf){ bf.textContent = fAnz ? String(fAnz) : ''; bf.style.display = fAnz ? 'inline-block' : 'none'; }
+    // 3.5.0: neue Rückmeldungen zu eigenen Themen in "Entwicklung APP"
+    const be = document.getElementById('startEntwicklungBadge');
+    const eAnz = j.entwicklung_rueckmeldungen_neu || 0;
+    if(be){ be.textContent = eAnz ? (eAnz === 1 ? 'Neue Rückmeldung' : eAnz + ' neue Rückmeldungen') : ''; be.style.display = eAnz ? 'inline-block' : 'none'; }
     const bk = document.getElementById('vwMassnahmenBadge');
     if(bk){ bk.textContent = j.massnahmen_ueberfaellig ? String(j.massnahmen_ueberfaellig) : ''; bk.style.display = j.massnahmen_ueberfaellig ? 'inline-block' : 'none'; }
     const teile = [];
@@ -6523,6 +6771,7 @@ async function aktualisiereSicherheitsUebersicht(){
       if(j.aelteste_neu) t += ', älteste vom ' + infothekDatum(j.aelteste_neu);
       teile.push(t);
     }
+    if(j.hoch_offen) teile.push(j.hoch_offen + (j.hoch_offen === 1 ? ' Meldung mit hoher Priorität offen' : ' Meldungen mit hoher Priorität offen'));
     if(j.massnahmen_ueberfaellig) teile.push(j.massnahmen_ueberfaellig + (j.massnahmen_ueberfaellig === 1 ? ' Maßnahme überfällig' : ' Maßnahmen überfällig'));
     if(j.fristen_ueberfaellig) teile.push(j.fristen_ueberfaellig + (j.fristen_ueberfaellig === 1 ? ' Frist überfällig' : ' Fristen überfällig'));
     if(j.fristen_bald) teile.push(j.fristen_bald + (j.fristen_bald === 1 ? ' Frist in den nächsten 7 Tagen' : ' Fristen in den nächsten 7 Tagen'));
@@ -6546,7 +6795,7 @@ async function aktualisiereSicherheitsUebersicht(){
       const z = document.createElement('div');
       z.style.cssText = 'margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;';
       const knopf = (text, fn)=>{ const k = document.createElement('button'); k.type = 'button'; k.className = 'btn ghost'; k.style.cssText = 'font-size:0.8rem; padding:4px 10px;'; k.textContent = text; k.addEventListener('click', fn); z.appendChild(k); };
-      if(j.neu_anzahl) knopf('Meldungen ansehen', async ()=>{ await zeigeVerwaltung(); await oeffneVwMeldungen(); });
+      if(j.neu_anzahl || j.hoch_offen) knopf('Meldungen ansehen', async ()=>{ await zeigeVerwaltung(); await oeffneVwMeldungen(); });
       if(j.fristen_ueberfaellig || j.fristen_bald) knopf('Fristen', async ()=>{ await zeigeVerwaltung(); document.getElementById('vwKachelFristen').click(); });
       if(j.massnahmen_ueberfaellig) knopf('Maßnahmenplan', async ()=>{ await zeigeVerwaltung(); await oeffneVwMassnahmen(); });
       if(j.risikoanalyse_faellig) knopf('Risikoanalyse', async ()=>{ await zeigeVerwaltung(); await oeffneVwRisiko(); });
@@ -6589,6 +6838,19 @@ async function krisenmodusSetzen(aktiv){
   }catch(e){ err.textContent = 'Nicht gespeichert: ' + e.message; }
 }
 document.getElementById('vwKrisenAnBtn').addEventListener('click', ()=>krisenmodusSetzen(true));
+document.getElementById('vwKrisenVorschauBtn').addEventListener('click', ()=>{
+  const text = document.getElementById('vwKrisenText').value.trim();
+  const hinweise = ['So erscheint das Banner bei den Teamenden oben auf der Startseite und unter „Sicherheit & Notfall“. Sichtbar wird es erst mit „Einschalten / Text aktualisieren“.'];
+  const el = document.createElement('div');
+  el.style.cssText = KRISEN_BANNER_STIL;
+  if(text){
+    krisenBannerFuellen(el, {aktiv: true, text}, null);
+  }else{
+    hinweise.push('Noch kein Kurztext eingetragen. Ohne Text gibt es kein Banner, Einschalten geht dann nicht.');
+    el.style.display = 'none';
+  }
+  teamVorschauOeffnen({titel: 'Krisenmodus-Banner', inhalt: el, hinweise});
+});
 document.getElementById('vwKrisenAusBtn').addEventListener('click', ()=>krisenmodusSetzen(false));
 
 // ---------- Leitung: Maßnahmenplan ----------
@@ -6706,6 +6968,19 @@ async function massnahmeEditorOeffnen(m, vorgabe){
   teamText.value = m ? (m.team_text || '') : '';
   teamText.placeholder = 'Kurz und ohne Bezug zu einer einzelnen Meldung, z. B. „Das Tor am Hof wurde repariert."';
   karte.appendChild(teamText);
+  const mnVorschau = teamVorschauKnopf('mnVorschauBtn');
+  karte.appendChild(mnVorschau);
+  mnVorschau.addEventListener('click', ()=>{
+    const tt = teamText.value.trim();
+    const hinweise = [];
+    if(!teamCb.checked) hinweise.push('Der Haken „Als Rückmeldung ans Team zeigen“ ist aus. Das Team sieht diese Maßnahme dann nicht.');
+    hinweise.push('Das Team sieht nur diesen Text und „✓ erledigt“ (bei Status Erledigt) oder „⏳ in Arbeit“ (sonst), nichts aus Titel, Beschreibung oder Meldung.');
+    const w = document.createElement('div');
+    w.appendChild(massnahmenTeamUeberschrift());
+    if(tt) w.appendChild(massnahmeTeamKarte({status: status.value, team_text: tt}));
+    else hinweise.push('Noch kein Text für das Team eingetragen.');
+    teamVorschauOeffnen({titel: '„Das haben wir verbessert“', inhalt: w, hinweise});
+  });
   const err = document.createElement('div');
   err.className = 'err'; err.setAttribute('role', 'alert');
   karte.appendChild(err);
@@ -7484,6 +7759,27 @@ document.getElementById('spANeuBtn').addEventListener('click', ()=>{
   spAFormularZuruecksetzen();
   document.getElementById('spAFormularContainer').style.display = 'block';
 });
+document.getElementById('spAVorschauBtn').addEventListener('click', ()=>{
+  const id = document.getElementById('spABearbeiteId').value || '';
+  const alt = id ? (spVerwaltungCache.find(x=>x.id===id) || null) : null;
+  const titel = document.getElementById('spATitel').value.trim();
+  const s = {
+    titel: titel || '(noch ohne Titel)',
+    beschreibung: document.getElementById('spABeschreibung').value.trim() || null,
+    kategorie: document.getElementById('spAKategorie').value,
+    altersgruppe: document.getElementById('spAAltersgruppe').value.trim() || null,
+    teilnehmerzahl: document.getElementById('spATeilnehmerzahl').value.trim() || null,
+    material: document.getElementById('spAMaterial').value.trim() || null,
+    ort_drinnen: document.getElementById('spAOrtDrinnen').checked,
+    ort_draussen: document.getElementById('spAOrtDraussen').checked,
+  };
+  const hinweise = ['So steht das Spiel im Katalog unter „Allgemein → 🎲 Spiele“.'];
+  if(!alt) hinweise.push('Ein neues Spiel der Leitung ist nach dem Speichern sofort für alle Teamenden sichtbar.');
+  else if(alt.status === 'vorschlag') hinweise.push('Das ist noch ein Vorschlag. Speichern veröffentlicht ihn nicht; erst „✓ Veröffentlichen“ macht ihn für das Team sichtbar.');
+  else if(alt.status === 'abgelehnt') hinweise.push('Dieser Vorschlag ist abgelehnt und für das Team nicht im Katalog.');
+  if(!titel) hinweise.push('Noch kein Titel eingetragen.');
+  teamVorschauOeffnen({titel: 'Spiel: ' + s.titel, inhalt: spKarteTeamHtml(s), hinweise});
+});
 document.getElementById('spAAbbrechenBtn').addEventListener('click', ()=>{
   spAFormularZuruecksetzen();
   document.getElementById('spAFormularContainer').style.display = 'none';
@@ -7560,6 +7856,17 @@ async function spLadeKatalog(){
   }
 }
 
+// 3.7.0: ein Spiel so, wie es im Katalog der Teamenden steht (Team-Ansicht und Vorschau).
+function spKarteTeamHtml(s){
+    const meta = [spKategorieLabel(s.kategorie), s.altersgruppe, s.teilnehmerzahl, spOrtText(s)].filter(Boolean).join(' · ');
+    return `
+      <div class="card" style="margin-bottom:8px;">
+        <strong>${escapeHtml(s.titel)}</strong><br>
+        <span style="font-size:0.8rem; color:#7a7266;">${escapeHtml(meta)}</span>
+        ${s.beschreibung ? `<p style="font-size:0.85rem; margin:6px 0 0 0; white-space:pre-wrap;">${escapeHtml(s.beschreibung)}</p>` : ''}
+        ${s.material ? `<p style="font-size:0.8rem; color:#7a7266; margin:4px 0 0 0;">Material: ${escapeHtml(s.material)}</p>` : ''}
+      </div>`;
+}
 function spRenderKatalog(){
   const el = document.getElementById('spListe');
   const suche = (document.getElementById('spSuche').value || '').trim().toLowerCase();
@@ -7582,16 +7889,7 @@ function spRenderKatalog(){
     el.innerHTML = '<p style="color:#7a7266; font-size:0.85rem;">Keine passenden Spiele gefunden.</p>';
     return;
   }
-  el.innerHTML = gefiltert.map(s=>{
-    const meta = [spKategorieLabel(s.kategorie), s.altersgruppe, s.teilnehmerzahl, spOrtText(s)].filter(Boolean).join(' · ');
-    return `
-      <div class="card" style="margin-bottom:8px;">
-        <strong>${escapeHtml(s.titel)}</strong><br>
-        <span style="font-size:0.8rem; color:#7a7266;">${escapeHtml(meta)}</span>
-        ${s.beschreibung ? `<p style="font-size:0.85rem; margin:6px 0 0 0; white-space:pre-wrap;">${escapeHtml(s.beschreibung)}</p>` : ''}
-        ${s.material ? `<p style="font-size:0.8rem; color:#7a7266; margin:4px 0 0 0;">Material: ${escapeHtml(s.material)}</p>` : ''}
-      </div>`;
-  }).join('');
+  el.innerHTML = gefiltert.map(spKarteTeamHtml).join('');
 }
 
 function spRenderMeineVorschlaege(){
@@ -7672,10 +7970,52 @@ async function renderVwVerleih(){
   if(!isAdmin()) return;
   document.getElementById('vlFormularContainer').style.display = 'none';
   document.getElementById('vlArtikelContainer').style.display = 'none';
+  vlJwKarteLaden();
   await ladeVlArtikel();
   await ladeVwAktionenCacheFallsNoetig();
   vlBefuelleAktionAuswahl();
   await ladeVlAusleihen();
+}
+
+// ---------- 3.3.0: zentrale JW-Adresse für Vertragskopien ----------
+// Lesen dürfen alle Admins, ändern nur Konten-Verwalter (Server prüft das und fragt das Passwort
+// noch einmal ab, siehe epCallRoh/stepup_noetig). Die Adresse selbst schickt der Browser beim
+// Versand nie mit: der Server liest sie aus der Datenbank.
+let vlJwAdresse = null;
+function vlDarfJwAendern(){ return !!(adminKontoModus && adminKontoInfo && adminKontoInfo.kontenVerwalter); }
+function vlJwKarteZeigen(){
+  const t = document.getElementById('vlJwText'), b = document.getElementById('vlJwAendernBtn');
+  if(!t || !b) return;
+  t.textContent = vlJwAdresse
+    ? 'Kopie jedes unterschriebenen Vertrags geht an: ' + vlJwAdresse
+    : 'Keine Adresse hinterlegt – es geht keine Kopie an das Jugendwerk.';
+  b.style.display = vlDarfJwAendern() ? '' : 'none';
+}
+async function vlJwKarteLaden(){
+  try{
+    const j = await epCallOhneAktion({action:'admin_globale_einstellungen_get', pass: currentAuthPass});
+    vlJwAdresse = (j.einstellungen && j.einstellungen.verleih_jw_email) || null;
+  }catch(e){ vlJwAdresse = null; }
+  vlJwKarteZeigen();
+}
+document.getElementById('vlJwAendernBtn').addEventListener('click', async ()=>{
+  if(!vlDarfJwAendern()) return;
+  const neu = await eingabe('Zentrale JW-Adresse für Leihverträge (leer lassen = keine Kopie). Alle Admins bekommen eine Mail über die Änderung.', vlJwAdresse || '');
+  if(neu === null) return;
+  const adr = neu.trim();
+  if(adr && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adr)){ alert('Das ist keine gültige E-Mail-Adresse.'); return; }
+  try{
+    const r = await epCallOhneAktion({action:'admin_verleih_jw_email_setzen', pass: currentAuthPass, adresse: adr});
+    vlJwAdresse = r.adresse || null;
+    vlJwKarteZeigen();
+    alert(r.unveraendert ? 'Die Adresse ist unverändert.' : 'Gespeichert. Alle Admins wurden per Mail informiert.');
+  }catch(e){ alert('Speichern fehlgeschlagen: ' + e.message); }
+});
+function vlJwHinweis(r){
+  if(!r || !r.jw) return '';
+  if(r.jw === 'gesendet') return 'Kopie an die JW-Adresse gesendet.';
+  if(r.jw === 'keine_adresse') return 'Keine JW-Adresse hinterlegt – keine Kopie an das Jugendwerk.';
+  return '';
 }
 
 function vlBefuelleAktionAuswahl(){
@@ -7964,8 +8304,11 @@ async function ladeVlAusleihen(){
     const versandHinweis = a.vertrag_email_versendet_am
       ? ` <span style="color:#a39a8a;">(zuletzt gesendet am ${escapeHtml(fmtDateFull(String(a.vertrag_email_versendet_am).slice(0,10)))} an ${escapeHtml(a.vertrag_email_adresse||'')})</span>`
       : '';
+    const jwHinweis = a.vertrag_jw_versendet_am
+      ? ` <span class="vlJwVermerk" style="color:#a39a8a;">· Kopie an JW am ${escapeHtml(fmtDateFull(String(a.vertrag_jw_versendet_am).slice(0,10)))}</span>`
+      : '';
     const unterschriftAnzeige = a.unterschrift_entleiher_data
-      ? `<div style="font-size:0.8rem; color:#7a7266; margin-top:2px;">✍️ Digital unterschrieben am ${escapeHtml(fmtDateFull(String(a.unterschrift_entleiher_am||'').slice(0,10)))} · <a href="#" class="vlVertragEmailLink" data-id="${escapeHtml(a.id)}">📧 per E-Mail senden</a>${versandHinweis}</div>`
+      ? `<div style="font-size:0.8rem; color:#7a7266; margin-top:2px;">✍️ Digital unterschrieben am ${escapeHtml(fmtDateFull(String(a.unterschrift_entleiher_am||'').slice(0,10)))} · <a href="#" class="vlVertragEmailLink" data-id="${escapeHtml(a.id)}">📧 per E-Mail senden</a>${versandHinweis}${jwHinweis}</div>`
       : '';
     // Zustand/Notiz-Panel: standardmäßig ausgeblendet, öffnet sich per
     // vlOeffneZustandPanel() (Umschalten auf "Zurückgegeben" oder Klick
@@ -8099,7 +8442,7 @@ async function ladeVlAusleihen(){
         const dateiSicherName = (a.entleiher_name || 'Entleiher').replace(/[^\p{L}\p{N}]+/gu, '_');
         await epCallOhneAktion({
           action:'admin_verleih_ausleihe_vertrag_per_email', pass: currentAuthPass,
-          ids:[a.id], empfaengerEmail: email.trim(), entleiherName: a.entleiher_name,
+          ids:[a.id], empfaengerEmail: email.trim(), entleiherName: a.entleiher_name, anJw: true,
           pdfBase64, dateiname:`Leihvertrag_${dateiSicherName}_${stamp()}.pdf`,
         });
         await ladeVlAusleihen();
@@ -8558,10 +8901,12 @@ async function ladeSitzungenListe(){
   el.querySelectorAll('.sitzEinladenSendenBtn').forEach(btn=>{
     btn.addEventListener('click', async ()=>{
       if(!(await bestaetigen('Einladungen (per E-Mail) an alle Eingeladenen mit hinterlegter E-Mail verschicken?'))) return;
+      const sz = (sitzSitzungenCache||[]).find(x=>x.id===btn.dataset.id);
+      const mitPdf = !!(sz && sz.tagesordnung_pdf_dateiname) && await bestaetigen(`Die Tagesordnung „${sz.tagesordnung_pdf_dateiname}“ als PDF an die Mail hängen?`, {ok:'Ja, anhängen', abbrechen:'Nein, ohne PDF'});
       btn.disabled = true;
       try{
-        const json = await epCallOhneAktion({action:'admin_sitzung_einladungen_senden', pass: currentAuthPass, id: btn.dataset.id});
-        alert(`Versendet an ${json.versendet} Empfänger.`);
+        const json = await epCallOhneAktion({action:'admin_sitzung_einladungen_senden', pass: currentAuthPass, id: btn.dataset.id, mitPdf});
+        alert(`Versendet an ${json.versendet} Empfänger${json.mitPdf?' (mit PDF)':''}.${json.fehlgeschlagen?` ${json.fehlgeschlagen} Mail(s) fehlgeschlagen.`:''}`);
         await ladeSitzungenListe();
       }catch(e){
         alert('Fehler: '+e.message);
@@ -8573,10 +8918,12 @@ async function ladeSitzungenListe(){
   el.querySelectorAll('.sitzProtokollSendenBtn').forEach(btn=>{
     btn.addEventListener('click', async ()=>{
       if(!(await bestaetigen('Protokoll (per E-Mail) an alle Eingeladenen mit hinterlegter E-Mail verschicken?'))) return;
+      const sz = (sitzSitzungenCache||[]).find(x=>x.id===btn.dataset.id);
+      const mitPdf = !!(sz && sz.protokoll_pdf_dateiname) && await bestaetigen(`Das Protokoll „${sz.protokoll_pdf_dateiname}“ als PDF an die Mail hängen?`, {ok:'Ja, anhängen', abbrechen:'Nein, ohne PDF'});
       btn.disabled = true;
       try{
-        const json = await epCallOhneAktion({action:'admin_sitzung_protokoll_senden', pass: currentAuthPass, id: btn.dataset.id});
-        alert(`Versendet an ${json.versendet} Empfänger.`);
+        const json = await epCallOhneAktion({action:'admin_sitzung_protokoll_senden', pass: currentAuthPass, id: btn.dataset.id, mitPdf});
+        alert(`Versendet an ${json.versendet} Empfänger${json.mitPdf?' (mit PDF)':''}.${json.fehlgeschlagen?` ${json.fehlgeschlagen} Mail(s) fehlgeschlagen.`:''}`);
         await ladeSitzungenListe();
       }catch(e){
         alert('Fehler: '+e.message);
@@ -8618,7 +8965,7 @@ async function ladeSitzungenListe(){
     btn.addEventListener('click', async ()=>{
       const s = sitzSitzungenCache.find(x=>x.id===btn.dataset.id);
       if(!s) return;
-      if(!(await bestaetigen(`Sitzung "${s.titel}" wirklich löschen?`))) return;
+      if(!(await bestaetigen(`Sitzung "${s.titel}" wirklich löschen?${(s.tagesordnung_pdf_dateiname||s.protokoll_pdf_dateiname)?' Die PDFs (Tagesordnung/Protokoll) werden mitgelöscht.':''} Das lässt sich nicht rückgängig machen.`, {ok:'Löschen', gefahr:true}))) return;
       try{
         await epCallOhneAktion({action:'admin_sitzung_loeschen', pass: currentAuthPass, id: s.id});
         await ladeSitzungenListe();
@@ -9006,6 +9353,32 @@ document.getElementById('sitzSpeichernBtn').addEventListener('click', async ()=>
     statusEl.textContent = '⚠️ Konnte nicht gespeichert werden: '+e.message;
   }
 });
+document.getElementById('sitzVorschauBtn').addEventListener('click', ()=>{
+  const id = document.getElementById('sitzBearbeiteId').value || '';
+  const alt = id ? (sitzSitzungenCache.find(x=>x.id===id) || null) : null;
+  const titel = document.getElementById('sitzTitel').value.trim();
+  const beginnRoh = document.getElementById('sitzBeginn').value;
+  const endeRoh = document.getElementById('sitzEnde').value;
+  const hinweise = ['So sehen Eingeladene (Team und Mitglieder) die Sitzung unter „🗓️ Sitzungen“, mit „Noch offen“ als Antwort. Die Einladungs-Mail sieht anders aus und ist hier nicht enthalten.'];
+  if(!beginnRoh){
+    hinweise.push('Noch kein Beginn eingetragen. Ohne Beginn lässt sich die Sitzung nicht speichern.');
+    teamVorschauOeffnen({titel: 'Sitzung', kopf: 'so sehen es die Eingeladenen', inhalt: document.createElement('div'), hinweise});
+    return;
+  }
+  const status = document.getElementById('sitzAbgesagt').checked ? 'abgesagt' : 'geplant';
+  const tops = sitzAktuelleTops.filter(t=>t.text && t.text.trim()).map(t=>({text: t.text.trim(), notiz: (t.notiz||'').trim() || null}));
+  if(status === 'abgesagt') hinweise.push('„Abgesagt“ ist angehakt: Die Sitzung erscheint blass mit „Sitzung abgesagt“, Zu- und Absage gehen nicht.');
+  if(tops.some(t=>t.notiz)) hinweise.push('Protokoll-Notizen sind eingetragen: Sie stehen nach dem Speichern bei allen Eingeladenen.');
+  if(sitzAusgewaehlteEinladungen.size === 0) hinweise.push('Noch niemand eingeladen. Sehen können die Sitzung nur Eingeladene.');
+  else hinweise.push('Eingeladen: ' + sitzAusgewaehlteEinladungen.size + (sitzAusgewaehlteEinladungen.size === 1 ? ' Person.' : ' Personen.'));
+  if(!titel) hinweise.push('Noch kein Titel eingetragen.');
+  const e = {id: 'vorschau', antwort: 'offen', sitzung: {
+    id: 'vorschau', titel: titel || '(noch ohne Titel)', beschreibung: document.getElementById('sitzBeschreibung').value.trim(),
+    ort: document.getElementById('sitzOrt').value.trim(), beginn: new Date(beginnRoh).toISOString(), ende: endeRoh ? new Date(endeRoh).toISOString() : null,
+    status, tagesordnungspunkte: tops,
+    tagesordnung_pdf_dateiname: alt ? alt.tagesordnung_pdf_dateiname : null, protokoll_pdf_dateiname: alt ? alt.protokoll_pdf_dateiname : null}};
+  teamVorschauOeffnen({titel: 'Sitzung: ' + e.sitzung.titel, kopf: 'so sehen es die Eingeladenen', inhalt: sitzMeineKarteHtml(e), hinweise});
+});
 document.getElementById('sitzAbbrechenBtn').addEventListener('click', ()=>{
   sitzFormularZuruecksetzen();
   document.getElementById('sitzFormularContainer').style.display = 'none';
@@ -9303,17 +9676,19 @@ async function vlZeigeUnterschriftDialog(ausgewaehlt){
       const dateiSicherName = (erste.entleiher_name || 'Entleiher').replace(/[^\p{L}\p{N}]+/gu, '_');
       const dateiname = `Leihvertrag_${dateiSicherName}_${stamp()}.pdf`;
       doc.save(dateiname);
-      if(emailSenden){
-        try{
-          const pdfBase64 = doc.output('datauristring').split(',')[1];
-          await epCallOhneAktion({
-            action:'admin_verleih_ausleihe_vertrag_per_email', pass: currentAuthPass,
-            ids: ausgewaehlt.map(a=>a.id), empfaengerEmail: emailAdresse, entleiherName: erste.entleiher_name,
-            pdfBase64, dateiname,
-          });
-        }catch(e){
-          alert('Der Vertrag wurde gespeichert und heruntergeladen, aber der E-Mail-Versand ist fehlgeschlagen: '+e.message);
-        }
+      // 3.3.0: Der Vertrag ist vollständig unterschrieben -> Kopie an die zentrale JW-Adresse
+      // (immer, unabhängig vom Häkchen). Die Adresse liest der Server selbst aus der Datenbank.
+      try{
+        const pdfBase64 = doc.output('datauristring').split(',')[1];
+        const r = await epCallOhneAktion({
+          action:'admin_verleih_ausleihe_vertrag_per_email', pass: currentAuthPass,
+          ids: ausgewaehlt.map(a=>a.id), empfaengerEmail: emailSenden ? emailAdresse : '', entleiherName: erste.entleiher_name,
+          anJw: true, pdfBase64, dateiname,
+        });
+        const hinweis = vlJwHinweis(r);
+        if(hinweis) alert((emailSenden && r.person ? 'Vertrag an ' + emailAdresse + ' gesendet. ' : '') + hinweis);
+      }catch(e){
+        alert('Der Vertrag wurde gespeichert und heruntergeladen, aber der E-Mail-Versand ist fehlgeschlagen: '+e.message);
       }
       await ladeVlAusleihen();
     }catch(e){
@@ -9673,7 +10048,13 @@ async function renderVwKalender(){
       const jf = await epCallOhneAktion({action:'admin_fristen_liste', pass: currentAuthPass});
       fristenFuerKalender = (jf.fristen || []).filter(f=>!f.erledigt_am && f.faellig_am);
     }catch(e){}
-    kalMonatAufbauen(alleTermine, fristenFuerKalender);
+    // 3.3.0: Ausleihen (außer storniert), optional wie Fristen. Nicht in der Kalenderdatei.
+    let ausleihenFuerKalender = [];
+    try{
+      const jv = await epCallOhneAktion({action:'admin_verleih_ausleihen_liste', pass: currentAuthPass});
+      ausleihenFuerKalender = (jv.ausleihen || []).filter(v=>v.status !== 'storniert' && v.von_datum);
+    }catch(e){}
+    kalMonatAufbauen(alleTermine, fristenFuerKalender, ausleihenFuerKalender);
   }catch(e){
     kalEl.innerHTML = '<div class="dp-hint">⚠️ Fehler beim Laden: '+escapeHtml(e.message)+'</div>';
   }
@@ -9708,24 +10089,42 @@ function kalTageZwischen(von, bis){
   }
   return aus;
 }
-function kalMonatAufbauen(termine, fristen){
+const KAL_VERLEIH_FARBE = '#2E7D4F'; // 3.3.0: Grün für Ausleihen (Kontrast auf Weiß ca. 5:1)
+const KAL_VERLEIH_STATUS = { angefragt: 'angefragt', ausgeliehen: 'ausgeliehen', zurueckgegeben: 'zurückgegeben' };
+// 3.4.0: Filter nach Art. Gemerkt nur auf diesem Geraet (reine Bedienhilfe, keine Daten).
+const KAL_ARTEN = [['aktion','Aktionen'],['sitzung','Sitzungen'],['verleih','📦 Verleih'],['frist','Fristen']];
+let kalFilter = (function(){
+  const st = { aktion: true, sitzung: true, verleih: true, frist: true };
+  try{ const g = JSON.parse(localStorage.getItem('kalFilterV1') || 'null'); if(g && typeof g === 'object') KAL_ARTEN.forEach(function(k){ if(typeof g[k[0]] === 'boolean') st[k[0]] = g[k[0]]; }); }catch(e){}
+  return st;
+})();
+function kalSichtbar(e){ return kalFilter[e.art] !== false; }
+function kalMonatAufbauen(termine, fristen, ausleihen){
   const proTag = {};
   const ablegen = function(tag, e){ (proTag[tag] = proTag[tag] || []).push(e); };
   (termine || []).forEach(function(t){
     if(t.uidPrefix === 'sitzung'){
       const tag = kalLokalesDatum(t.startIso);
-      if(tag) ablegen(tag, { art: 'sitzung', titel: t.titel, uhr: new Date(t.startIso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + ' Uhr', ort: t.ort, info: t.beschreibung, sort: 10 + new Date(t.startIso).getTime() / 1e13 });
+      if(tag) ablegen(tag, { art: 'sitzung', id: t.id, titel: t.titel, uhr: new Date(t.startIso).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + ' Uhr', ort: t.ort, info: t.beschreibung, sort: 10 + new Date(t.startIso).getTime() / 1e13 });
     } else {
       const von = String(t.startIso || '').slice(0, 10), bis = String(t.endIso || '').slice(0, 10);
       const tage = kalTageZwischen(von, bis);
       tage.forEach(function(tag, i){
-        ablegen(tag, { art: 'aktion', titel: t.titel, uhr: tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length + ' (' + fmtDateFull(von) + ' – ' + fmtDateFull(bis) + ')' : 'ganztägig', ort: null, info: t.beschreibung, sort: 0 });
+        ablegen(tag, { art: 'aktion', id: t.id, titel: t.titel, uhr: tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length + ' (' + fmtDateFull(von) + ' – ' + fmtDateFull(bis) + ')' : 'ganztägig', ort: null, info: t.beschreibung, sort: 0 });
       });
     }
   });
+  (ausleihen || []).forEach(function(v){
+    const von = String(v.von_datum || '').slice(0, 10), bis = String(v.bis_datum || '').slice(0, 10);
+    const artikel = (v.positionen || []).map(function(p){ return (p.anzahl > 1 ? p.anzahl + '× ' : '') + (p.artikel_name_snapshot || 'Artikel'); }).join(', ') || 'Ausleihe';
+    const tage = kalTageZwischen(von, bis);
+    tage.forEach(function(tag, i){
+      ablegen(tag, { art: 'verleih', id: v.id, titel: artikel, uhr: (tage.length > 1 ? 'Tag ' + (i + 1) + ' von ' + tage.length : 'ganztägig') + ' · ' + (KAL_VERLEIH_STATUS[v.status] || v.status || ''), ort: v.entleiher_name ? 'an ' + v.entleiher_name : null, info: null, sort: 50 });
+    });
+  });
   (fristen || []).forEach(function(f){
     const tag = String(f.faellig_am).slice(0, 10);
-    ablegen(tag, { art: 'frist', titel: f.titel, uhr: 'fällig' + (f.wiederholung && f.wiederholung !== 'keine' ? ', wiederkehrend' : ''), ort: null, info: f.notiz, sort: 100 });
+    ablegen(tag, { art: 'frist', id: f.id, titel: f.titel, uhr: 'fällig' + (f.wiederholung && f.wiederholung !== 'keine' ? ', wiederkehrend' : ''), ort: null, info: f.notiz, sort: 100 });
   });
   const heute = todayIso();
   if(!kalAnsicht.jahr){
@@ -9757,6 +10156,20 @@ function kalMonatRendern(){
   kopf.appendChild(mitte);
   kopf.appendChild(knopf('›', 'Nächster Monat', function(){ wechsel(1); }));
   wurzel.appendChild(kopf);
+  const filt = document.createElement('div'); filt.id = 'vwKalenderFilter'; filt.className = 'kal-filter';
+  filt.setAttribute('role', 'group'); filt.setAttribute('aria-label', 'Im Kalender anzeigen');
+  filt.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px 14px; margin:6px 0 8px 0; font-size:0.85rem;';
+  KAL_ARTEN.forEach(function(k){
+    const l = document.createElement('label'); l.style.cssText = 'display:flex; align-items:center; gap:4px; cursor:pointer; min-height:32px;';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = kalFilter[k[0]] !== false; cb.setAttribute('data-kal-filter', k[0]);
+    cb.addEventListener('change', function(){
+      kalFilter[k[0]] = cb.checked;
+      try{ localStorage.setItem('kalFilterV1', JSON.stringify(kalFilter)); }catch(e){}
+      kalMonatRendern();
+    });
+    l.appendChild(cb); l.appendChild(document.createTextNode(k[1])); filt.appendChild(l);
+  });
+  wurzel.appendChild(filt);
   const grid = document.createElement('div'); grid.className = 'kal-grid';
   ['Mo','Di','Mi','Do','Fr','Sa','So'].forEach(function(w){ const z = document.createElement('div'); z.className = 'kal-wt'; z.textContent = w; grid.appendChild(z); });
   const erster = new Date(jahr, monat, 1);
@@ -9769,12 +10182,12 @@ function kalMonatRendern(){
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'kal-tag' + (d.getMonth() !== monat ? ' anderer' : '') + (iso === heute ? ' heute' : '') + (iso === gewaehlt ? ' gewaehlt' : '');
     b.setAttribute('data-tag', iso);
-    const eintraege = proTag[iso] || [];
+    const eintraege = (proTag[iso] || []).filter(kalSichtbar);
     b.setAttribute('aria-label', fmtDateFull(iso) + (eintraege.length ? ', ' + eintraege.length + ' Termin' + (eintraege.length > 1 ? 'e' : '') : ''));
     const zahl = document.createElement('span'); zahl.textContent = String(d.getDate()); b.appendChild(zahl);
     const punkte = document.createElement('span'); punkte.className = 'kal-punkte';
-    ['aktion', 'sitzung', 'frist'].forEach(function(art){
-      if(eintraege.some(function(e){ return e.art === art; })){ const p = document.createElement('span'); p.className = 'kal-punkt ' + art; punkte.appendChild(p); }
+    ['aktion', 'sitzung', 'verleih', 'frist'].forEach(function(art){
+      if(eintraege.some(function(e){ return e.art === art; })){ const p = document.createElement('span'); p.className = 'kal-punkt ' + art; if(art === 'verleih') p.style.background = KAL_VERLEIH_FARBE; punkte.appendChild(p); }
     });
     b.appendChild(punkte);
     b.addEventListener('click', function(){
@@ -9786,8 +10199,8 @@ function kalMonatRendern(){
   }
   wurzel.appendChild(grid);
   const leg = document.createElement('div'); leg.className = 'kal-legende';
-  [['aktion','Aktion'],['sitzung','Sitzung'],['frist','Frist']].forEach(function(l){
-    const s = document.createElement('span'); const p = document.createElement('span'); p.className = 'kal-punkt ' + l[0]; s.appendChild(p); s.appendChild(document.createTextNode(l[1])); leg.appendChild(s);
+  [['aktion','Aktion'],['sitzung','Sitzung'],['verleih','📦 Verleih'],['frist','Frist']].forEach(function(l){
+    const s = document.createElement('span'); const p = document.createElement('span'); p.className = 'kal-punkt ' + l[0]; if(l[0] === 'verleih') p.style.background = KAL_VERLEIH_FARBE; s.appendChild(p); s.appendChild(document.createTextNode(l[1])); leg.appendChild(s);
   });
   wurzel.appendChild(leg);
   kalTagRendern();
@@ -9801,20 +10214,71 @@ function kalTagRendern(){
   const d = new Date(iso + 'T12:00:00');
   const h = document.createElement('strong'); h.id = 'vwKalenderTagTitel';
   h.textContent = KAL_WOCHENTAGE[(d.getDay() + 6) % 7] + ', ' + fmtDateFull(iso); box.appendChild(h);
-  const liste = (kalAnsicht.proTag[iso] || []).slice().sort(function(a, b){ return a.sort - b.sort; });
+  const liste = (kalAnsicht.proTag[iso] || []).filter(kalSichtbar).sort(function(a, b){ return a.sort - b.sort; });
   if(!liste.length){
-    const leer = document.createElement('div'); leer.className = 'dash-empty'; leer.style.cssText = 'border:none; padding:6px 0;'; leer.textContent = 'An diesem Tag ist nichts eingetragen.'; box.appendChild(leer);
+    const leer = document.createElement('div'); leer.className = 'dash-empty'; leer.style.cssText = 'border:none; padding:6px 0;';
+    const ausgeblendet = (kalAnsicht.proTag[iso] || []).length;
+    leer.textContent = ausgeblendet ? 'An diesem Tag ist nur etwas eingetragen, das gerade ausgeblendet ist (Filter oben).' : 'An diesem Tag ist nichts eingetragen.';
+    box.appendChild(leer);
     return;
   }
-  const ART = { aktion: '📌 Aktion', sitzung: '🗓️ Sitzung', frist: '⏰ Frist' };
+  const ART = { aktion: '📌 Aktion', sitzung: '🗓️ Sitzung', verleih: '📦 Verleih', frist: '⏰ Frist' };
+  const ZIEL = { aktion: 'Aktion öffnen ›', sitzung: 'Sitzung bearbeiten ›', verleih: 'Zur Ausleihe ›', frist: 'Frist bearbeiten ›' };
   liste.forEach(function(e){
-    const k = document.createElement('div'); k.className = 'kal-eintrag ' + e.art;
+    // 3.4.0: jeder Eintrag ist ein Knopf und führt zum passenden Bereich
+    const k = document.createElement('button'); k.type = 'button'; k.className = 'kal-eintrag ' + e.art;
+    k.style.cssText = 'display:block; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer;';
+    if(e.art === 'verleih') k.style.borderLeftColor = KAL_VERLEIH_FARBE;
+    k.setAttribute('data-kal-ziel', e.art); if(e.id) k.setAttribute('data-kal-id', e.id);
+    k.addEventListener('click', function(){ kalZielOeffnen(e); });
     const t = document.createElement('strong'); t.textContent = e.titel; k.appendChild(t);
     const z = document.createElement('div'); z.className = 'kal-zeile';
     z.textContent = ART[e.art] + ' · ' + e.uhr + (e.ort ? ' · ' + e.ort : ''); k.appendChild(z);
     if(e.info){ const i = document.createElement('div'); i.className = 'kal-zeile'; i.textContent = String(e.info).slice(0, 200); k.appendChild(i); }
+    if(e.id){ const g = document.createElement('div'); g.className = 'kal-zeile'; g.style.cssText = 'font-weight:600; color:var(--ink);'; g.textContent = ZIEL[e.art] || 'Öffnen ›'; k.appendChild(g); }
     box.appendChild(k);
   });
+}
+// 3.4.0: vom Kalender in den passenden Bereich springen
+function kalVwAnsicht(viewId){
+  zeigeVwMenu();
+  document.getElementById('vwMenu').style.display = 'none';
+  document.getElementById(viewId).style.display = 'block';
+}
+function kalHervorheben(el){
+  if(!el) return false;
+  const d = el.closest('details'); if(d) d.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.style.outline = '3px solid ' + KAL_VERLEIH_FARBE; el.style.outlineOffset = '2px';
+  setTimeout(function(){ el.style.outline = ''; el.style.outlineOffset = ''; }, 4000);
+  return true;
+}
+async function kalZielOeffnen(e){
+  if(!e || !e.id) return;
+  try{
+    if(e.art === 'aktion'){
+      const a = (vwAktionenCache || []).find(function(x){ return x.id === e.id; });
+      if(!a){ alert('Diese Aktion wurde nicht gefunden (vielleicht gelöscht).'); return; }
+      await betreteAktion(a.id, a);
+    } else if(e.art === 'sitzung'){
+      kalVwAnsicht('vwSitzungenView');
+      await renderVwSitzungen();
+      const b = document.querySelector('.sitzBearbeitenBtn[data-id="' + CSS.escape(e.id) + '"]');
+      if(b){ const d = b.closest('details'); if(d) d.open = true; b.click(); }
+      else alert('Diese Sitzung wurde nicht gefunden.');
+    } else if(e.art === 'frist'){
+      kalVwAnsicht('vwFristenView');
+      await renderVwFristen();
+      frFormOeffnen(e.id);
+    } else if(e.art === 'verleih'){
+      kalVwAnsicht('vwVerleihView');
+      await renderVwVerleih();
+      const cb = document.querySelector('.vlAuswahlCheckbox[data-id="' + CSS.escape(e.id) + '"]');
+      const zeile = cb ? (cb.closest('.card') || cb.parentElement) : null;
+      if(!kalHervorheben(zeile)) alert('Diese Ausleihe wurde nicht gefunden.');
+      else zeile.setAttribute('data-kal-hervorgehoben', '1');
+    }
+  }catch(err){ alert('Konnte nicht geöffnet werden: ' + err.message); }
 }
 // TYP_LABEL_ODER_NAME entfernt — a.typ ist seit der freien
 // Aktions-Typen-Verwaltung bereits der Anzeigetext selbst.
@@ -10263,6 +10727,54 @@ document.getElementById('avDashboardKachelnSpeichernBtn').addEventListener('clic
   }catch(e){
     document.getElementById('avError').style.color = '';
     document.getElementById('avError').textContent = 'Fehler beim Speichern: '+e.message;
+  }
+});
+document.getElementById('avInfoVorschauBtn').addEventListener('click', ()=>{
+  const a0 = avAktuelleAktion;
+  if(!a0) return;
+  const info = document.getElementById('avInfoText').value.trim();
+  const hinweise = ['So steht die Aktion bei den Teamenden unter „🙋 Weitere Aktionen“. Wer für die Aktion schon freigeschaltet ist, sieht sie dort nicht mehr (und damit auch die Info nicht).'];
+  if(a0.status === 'abgeschlossen') hinweise.push('Die Aktion ist abgeschlossen. Das Team sieht nur aktive Aktionen.');
+  if(!document.getElementById('avSichtbarCheckbox').checked) hinweise.push('„Für Teamende zur Interesse-Anmeldung sichtbar“ ist aus. Das Team sieht die Aktion zurzeit nicht.');
+  else if(a0.sichtbar_beschraenkt) hinweise.push('Die Aktion ist nur für ausgewählte Teamende sichtbar.');
+  if(a0.benoetigte_personal !== null && a0.benoetigte_personal !== undefined) hinweise.push('Beim Team steht zusätzlich der Personalbedarf (z. B. 3/' + a0.benoetigte_personal + ' oder „🔴 Voll“). Die Vorschau lässt die Zahl weg.');
+  if(!info) hinweise.push('Noch keine Info eingetragen. Das Team sieht dann nur Name, Art und Ort.');
+  if(!document.getElementById('avEmailText').value.trim() && info) hinweise.push('Es gibt keinen eigenen E-Mail-Text: Die Mail „Neue Aktion“ nutzt diese Info.');
+  const box = teamOffeneAktionBox({name: a0.name, typ: a0.typ, ort: a0.ort, benoetigte_personal: null, info_fuer_interesse: info || null}, '', null);
+  teamVorschauOeffnen({titel: 'Info für Teamende: ' + a0.name, inhalt: box, hinweise});
+});
+// 3.7.0: Vorschau der Mail „Neue Aktion“. Betreff und Text baut der Server genau wie beim echten
+// Versand (Gruß, Fußzeile, Textbaustein); die Aktion admin_aktion_mail_vorschau liest nur und verschickt nichts.
+document.getElementById('avMailVorschauBtn').addEventListener('click', async ()=>{
+  const a0 = avAktuelleAktion;
+  if(!a0) return;
+  const btn = document.getElementById('avMailVorschauBtn');
+  const errEl = document.getElementById('avError');
+  btn.disabled = true;
+  try{
+    const r = await epCallOhneAktion({action:'admin_aktion_mail_vorschau', pass: currentAuthPass, aktionId: a0.id,
+      infoText: document.getElementById('avInfoText').value, emailText: document.getElementById('avEmailText').value});
+    const hinweise = [];
+    if(r.schonSichtbar) hinweise.push('Die Aktion ist schon für Teamende sichtbar. Die Mail ging bereits beim Sichtbar-Schalten; eine Änderung am Text verschickt nichts neu.');
+    else hinweise.push('Die Mail geht automatisch raus, sobald „Für Teamende zur Interesse-Anmeldung sichtbar“ eingeschaltet wird.');
+    if(r.mailAusgeschaltet) hinweise.push('„E-Mail- und Handy-Benachrichtigungen für diese Aktion“ ist aus: Es geht keine Mail und kein Hinweis aufs Handy, nur die Glocke in der App.');
+    else hinweise.push('Sie ginge an ' + r.empfaengerAnzahl + (r.empfaengerAnzahl === 1 ? ' Person' : ' Personen') + (r.eingegrenzt ? ' (nur die ausgewählten Teamenden)' : '') + ' mit hinterlegter Adresse und Häkchen „Benachrichtigungen“, jede einzeln und mit ihrem Vornamen.');
+    if(!r.versandEingerichtet) hinweise.push('Der Mailversand ist auf dem Server nicht eingerichtet; zurzeit geht gar keine Mail.');
+    hinweise.push('Dazu kommen ein Hinweis in der Glocke und aufs Handy (Titel und Info-Text).');
+    const w = document.createElement('div');
+    w.className = 'tv-mail';
+    const kopf = document.createElement('div');
+    kopf.className = 'tv-mail-betreff';
+    kopf.textContent = 'Betreff: ' + r.betreff;
+    const text = document.createElement('div');
+    text.className = 'tv-mail-text';
+    text.textContent = r.text;
+    w.appendChild(kopf); w.appendChild(text);
+    teamVorschauOeffnen({titel: 'E-Mail „Neue Aktion“: ' + a0.name, kopf: 'so sehen es die Empfänger', inhalt: w, hinweise});
+  }catch(e){
+    errEl.textContent = 'Vorschau der Mail nicht möglich: ' + e.message;
+  }finally{
+    btn.disabled = false;
   }
 });
 document.getElementById('avInfoSpeichernBtn').addEventListener('click', async ()=>{
@@ -10793,14 +11305,64 @@ async function loadState(){
     lastSeenTs = parseInt(storedLastSeen, 10);
   }
 
-  const newChanges = state.changelog.filter(changelogVisibleToRole).filter(c=>c.ts > lastSeenTs).sort((a,b)=>b.ts-a.ts);
-  newIds = new Set(newChanges.map(c=>c.refId).filter(Boolean));
-  renderBanner(newChanges);
+  neueAenderungenAnzeigen();
 
   renderAll();
   setStatus('Bereit — Daten werden im Team geteilt.');
   startRealtime();
 }
+
+// ---------- 4.1.0: NEU-Markierungen ----------
+// Gesehen pro Eintrag (refId -> Zeitpunkt) und eigene Änderungen (Änderungs-ID) merkt sich
+// nur dieser Browser; beides wird nach 60 Tagen aufgeräumt.
+const NEU_GESEHEN_KEY = 'neuGesehenV1';
+const EIGENE_AENDERUNGEN_KEY = 'eigeneAenderungenV1';
+const NEU_AUFBEWAHREN_MS = 60 * 24 * 3600 * 1000;
+function neuMapLesen(key){
+  try{ const o = JSON.parse(localStorage.getItem(key) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; }
+}
+function neuMapSchreiben(key, map){
+  const grenze = Date.now() - NEU_AUFBEWAHREN_MS;
+  Object.keys(map).forEach(k=>{ if(!(map[k] > grenze)) delete map[k]; });
+  try{ localStorage.setItem(key, JSON.stringify(map)); }catch(e){}
+}
+function eigeneAenderungMerken(id){
+  if(!id) return;
+  const m = neuMapLesen(EIGENE_AENDERUNGEN_KEY); m[id] = Date.now(); neuMapSchreiben(EIGENE_AENDERUNGEN_KEY, m);
+}
+// Welche Änderungen sind für dieses Gerät neu? (nach "Als gelesen markieren", nicht eigene,
+// nicht schon angetippt)
+function neueAenderungenBerechnen(){
+  const gesehen = neuMapLesen(NEU_GESEHEN_KEY);
+  const eigene = neuMapLesen(EIGENE_AENDERUNGEN_KEY);
+  return (state.changelog || []).filter(changelogVisibleToRole)
+    .filter(c=>c.ts > lastSeenTs)
+    .filter(c=>!eigene[c.id])
+    .filter(c=>!(c.refId && gesehen[c.refId] >= c.ts))
+    .sort((x,y)=>y.ts-x.ts);
+}
+function neueAenderungenAnzeigen(){
+  const neu = neueAenderungenBerechnen();
+  newIds = new Set(neu.map(c=>c.refId).filter(Boolean));
+  renderBanner(neu);
+}
+// Antippen eines NEU-Eintrags: nur dieser Eintrag gilt als gesehen.
+function neuAlsGesehenMarkieren(refId){
+  if(!refId) return;
+  const m = neuMapLesen(NEU_GESEHEN_KEY); m[refId] = Date.now(); neuMapSchreiben(NEU_GESEHEN_KEY, m);
+  newIds.delete(refId);
+  document.querySelectorAll('[data-neu-id]').forEach(el=>{
+    if(el.dataset.neuId !== refId) return;
+    el.classList.remove('is-new');
+    el.querySelectorAll('.badge-new').forEach(x=>x.remove());
+    delete el.dataset.neuId;
+  });
+  renderBanner(neueAenderungenBerechnen());
+}
+document.addEventListener('click', (e)=>{
+  const el = e.target && e.target.closest ? e.target.closest('[data-neu-id]') : null;
+  if(el) neuAlsGesehenMarkieren(el.dataset.neuId);
+});
 
 // renderBanner: baut das gelbe "X Änderungen"-Banner samt Gelesen-Button
 function renderBanner(changes){
@@ -10903,6 +11465,7 @@ async function commit(mutator, area, summary, refId, alsUser){
     base.changelog.push({id:changeId, ts:Date.now(), user: alsUser || myName || 'Teammitglied', area, summary, refId: refId||null});
     lastLocalSaveTs = Date.now();
     await supaUpdate(base);
+    eigeneAenderungMerken(changeId); // 4.1.0: eigene Änderung nie als NEU
     state = base;
     setStatus('Gespeichert · geteilt mit dem Team');
 
@@ -10945,8 +11508,15 @@ function showUndoToast(summary, changedKeys, undoSnapshot){
   el.innerHTML = `
     <span>„${escapeHtml(summary)}“ gespeichert.</span>
     <button class="btn ghost" id="undoBtn">Rückgängig</button>
+    <button type="button" class="undo-zu" id="undoZuBtn" aria-label="Hinweis schließen" title="Schließen">✕</button>
   `;
   document.getElementById('undoBtn').addEventListener('click', ()=>undoLastChange(summary, changedKeys, undoSnapshot));
+  // 4.1.0: sofort schließen (Rückgängig ist danach nicht mehr möglich)
+  document.getElementById('undoZuBtn').addEventListener('click', ()=>{
+    if(undoToastTimer) clearTimeout(undoToastTimer);
+    undoToastTimer = null;
+    el.style.display = 'none'; el.innerHTML = '';
+  });
   undoToastTimer = setTimeout(()=>{ el.style.display='none'; el.innerHTML=''; }, 12000);
 }
 
@@ -10963,9 +11533,11 @@ async function undoLastChange(summary, changedKeys, undoSnapshot){
     if(!base) base = JSON.parse(JSON.stringify(state));
     changedKeys.forEach(k=>{ base[k] = undoSnapshot[k]; });
     if(!Array.isArray(base.changelog)) base.changelog = [];
-    base.changelog.push({id:cid(), ts:Date.now(), user: myName || 'Teammitglied', area:'System', summary:`Rückgängig gemacht: „${summary}“`, refId:null});
+    const undoChangeId = cid();
+    base.changelog.push({id:undoChangeId, ts:Date.now(), user: myName || 'Teammitglied', area:'System', summary:`Rückgängig gemacht: „${summary}“`, refId:null});
     lastLocalSaveTs = Date.now();
     await supaUpdate(base);
+    eigeneAenderungMerken(undoChangeId);
     state = base;
     setStatus('Rückgängig gemacht');
     renderAll();
@@ -11094,9 +11666,7 @@ async function refreshFromRemote(){
   if(typeof state.kinderProTeamende !== 'number' || state.kinderProTeamende <= 0) state.kinderProTeamende = 8;
   if(typeof state.fzIntervallJahre !== 'number' || state.fzIntervallJahre <= 0) state.fzIntervallJahre = 5;
   if(typeof state.ersteHilfeIntervallJahre !== 'number' || state.ersteHilfeIntervallJahre <= 0) state.ersteHilfeIntervallJahre = 2;
-    const newChanges = state.changelog.filter(changelogVisibleToRole).filter(x=>x.ts > lastSeenTs).sort((x,y)=>y.ts-x.ts);
-    newIds = new Set(newChanges.map(x=>x.refId).filter(Boolean));
-    renderBanner(newChanges);
+    neueAenderungenAnzeigen();
     renderAll();
     setStatus('Aktualisiert · Änderung aus dem Team übernommen');
     return true;
@@ -11581,50 +12151,36 @@ function renderDashboard(){
     grid.appendChild(kmCard);
   }
 
-  // Karte: Kinderanzahl pro Gruppe (tagesaktuell, aus dem Kinder-/Gruppen-Tab)
-  if(modulAktiv('gruppen') && dashboardKachelAktiv('kinder_pro_gruppe')){
+  // Karte (3.9.0): Angemeldete Kinder heute pro Gruppe (ohne Abgemeldete), Tipp öffnet die Wochenübersicht. Nur Zahlen.
+  if(modulAktiv('gruppen') && modulAktiv('kinder') && dashboardKachelAktiv('kinder_pro_gruppe')){
   const kiGrCard = document.createElement('div');
   kiGrCard.className = 'dash-card';
-  if(todayInfo){
-    if(kinderGruppenBedarfCache === null){
-      if(!kinderBedarfLoading){
-        kinderBedarfLoading = true;
-        ladeKinderGruppenBedarf().then(()=>{ kinderBedarfLoading = false; renderDashboard(); });
-      }
-      kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Kinderanzahl pro Gruppe</div><div class="dash-empty">Lade Kinderzahlen…</div>`;
-    } else {
-      const gnList = state.gruppenNamen || [];
-      const kinderProGruppe = kinderGruppenBedarfCache[todayInfo.week.id] || {};
-      const gesamt = gnList.reduce((sum,gn)=> sum + (kinderProGruppe[gn.name]||0), 0);
-
-      // Zusatzzeile: wie viele der heutigen Kinder sind vom Team bereits als
-      // anwesend bestätigt bzw. von den Eltern für heute abgemeldet worden.
-      // Nutzt denselben kinderCache, den ladeKinderGruppenBedarf() gerade
-      // mitbefüllt hat (kein zusätzlicher Abruf nötig).
-      let bestaetigtZeile = '';
-      if(kinderCache.kinder && kinderCache.kinder.length){
-        const kinderHeute = kinderCache.kinder.filter(k=>{
-          const wochenDesKindes = k.wochen || [];
-          return wochenDesKindes.length === 0 || wochenDesKindes.includes(todayInfo.week.id);
-        });
-        const bestaetigtHeute = kinderHeute.filter(k => ((k.anmeldungen||{})[todayInfo.day.id]||{}).bestaetigt).length;
-        const abgemeldetHeute = kinderHeute.filter(k => ((k.anmeldungen||{})[todayInfo.day.id]||{}).status === 'ab').length;
-        bestaetigtZeile = `<div class="dp-hint" style="margin-top:8px;">✓ ${bestaetigtHeute} von ${kinderHeute.length} heute vom Team bestätigt${abgemeldetHeute>0?` · ${abgemeldetHeute} abgemeldet`:''}</div>`;
-      }
-
-      kiGrCard.innerHTML = `
-        <div class="dash-num">${gesamt}</div>
-        <div class="dash-label">Kinderanzahl pro Gruppe (${escapeHtml(todayInfo.week.label)})</div>
-        ${gnList.length>0
-          ? '<ul>'+gnList.map(gn=>`<li>${escapeHtml(gn.name)}: ${kinderProGruppe[gn.name]||0}</li>`).join('')+'</ul>'
-          : '<div class="dash-empty">Noch keine Gruppen angelegt.</div>'}
-        ${bestaetigtZeile}
-      `;
-    }
-  } else {
-    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Kinderanzahl pro Gruppe</div><div class="dash-empty">Heute kein Ferienspiele-Tag.</div>`;
+  kiGrCard.id = 'dashKinderHeute';
+  if(kinderGruppenBedarfCache === null && !kinderBedarfLoading && !kinderBedarfFehler){
+    kinderBedarfLoading = true;
+    ladeKinderGruppenBedarf().then(()=>{ kinderBedarfLoading = false; renderDashboard(); });
   }
-  kiGrCard.addEventListener('click', ()=>switchToTab('gruppen'));
+  if(kinderBedarfFehler){
+    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Angemeldete Kinder heute</div><div class="dash-empty">Kinderdaten konnten nicht geladen werden.</div>`;
+  } else if(kinderGruppenBedarfCache === null){
+    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Angemeldete Kinder heute</div><div class="dash-empty">Lade Kinderzahlen…</div>`;
+  } else if(!todayInfo){
+    kiGrCard.innerHTML = `<div class="dash-num">–</div><div class="dash-label">Angemeldete Kinder heute</div><div class="dash-empty">Heute kein Ferienspiele-Tag.</div><div class="dp-hint" style="margin-top:8px;">Tippen für die Wochenübersicht</div>`;
+  } else {
+    const z = kinderTagZaehlen(todayInfo.week.id, todayInfo.day.id);
+    const kinderHeute = kinderInWoche(todayInfo.week.id);
+    const bestaetigtHeute = kinderHeute.filter(k => ((k.anmeldungen||{})[todayInfo.day.id]||{}).bestaetigt).length;
+    const zeile = (name, w)=>`<li>${escapeHtml(name)}: <strong>${w.da}</strong>${w.ab>0?` <span style="color:var(--ink-soft);">· ${w.ab} abgemeldet</span>`:''}</li>`;
+    const gruppenZeilen = z.gruppen.map(g=>zeile(g.name, g)).join('') + ((z.ohne.da+z.ohne.ab)>0 ? zeile('ohne Gruppe', z.ohne) : '');
+    kiGrCard.innerHTML = `
+      <div class="dash-num">${z.da}</div>
+      <div class="dash-label">Angemeldete Kinder heute (${escapeHtml(todayInfo.week.label)})</div>
+      ${gruppenZeilen ? '<ul>'+gruppenZeilen+'</ul>' : '<div class="dash-empty">Noch keine Kinder für diese Woche.</div>'}
+      <div class="dp-hint" style="margin-top:8px;">${z.ab>0?`${z.ab} heute abgemeldet · `:''}✓ ${bestaetigtHeute} von ${kinderHeute.length} vom Team bestätigt</div>
+      <div class="dp-hint" style="margin-top:4px;">Tippen für die Wochenübersicht</div>
+    `;
+  }
+  kiGrCard.addEventListener('click', ()=>{ if(!kinderBedarfFehler && kinderGruppenBedarfCache !== null) kinderWocheOeffnen(todayInfo ? todayInfo.week.id : kinderWocheStart()); });
   grid.appendChild(kiGrCard);
   }
 
@@ -11704,7 +12260,7 @@ function renderDashboard(){
     // Aktion deaktiviert ist, hier selbst anstoßen. kinderGruppenBedarfCache
     // (statt kinderCache.kinder.length) als Lade-Indikator, damit "0 Kinder
     // angelegt" nicht fälschlich als "noch am Laden" missverstanden wird.
-    if(kinderGruppenBedarfCache === null && !kinderBedarfLoading){
+    if(kinderGruppenBedarfCache === null && !kinderBedarfLoading && !kinderBedarfFehler){
       kinderBedarfLoading = true;
       ladeKinderGruppenBedarf().then(()=>{ kinderBedarfLoading = false; renderDashboard(); });
     }
@@ -11966,6 +12522,7 @@ function renderProgramm(){
   sorted.forEach(a=>{
     const card = document.createElement('div');
     card.className='card'+(newIds.has(a.id)?' is-new':'');
+    if(newIds.has(a.id)) card.dataset.neuId = a.id;
     card.innerHTML = `
       <div class="card-head">
         <div>
@@ -12148,6 +12705,7 @@ document.getElementById('bedarf_speichern').addEventListener('click', async ()=>
 // kinderGruppenBedarfCache: { [weekId]: { [gruppenName]: anzahlKinder } }
 // wird beim Öffnen des Gruppen-Tabs neu geladen (siehe switchToTab)
 let kinderGruppenBedarfCache = null;
+let kinderBedarfFehler = false; // 3.9.0: Ladefehler merken (sonst lädt die Startseite endlos neu)
 
 async function ladeKinderGruppenBedarf(){
   const el = document.getElementById('gruppenBedarf');
@@ -12167,11 +12725,86 @@ async function ladeKinderGruppenBedarf(){
       });
     });
     kinderGruppenBedarfCache = zaehlung;
+    kinderBedarfFehler = false;
   }catch(e){
     kinderGruppenBedarfCache = null;
+    kinderBedarfFehler = true;
     console.error('Kinder-Gruppenzahlen konnten nicht geladen werden:', e);
   }
   renderGruppenBedarf();
+}
+
+// ===== 3.9.0: Angemeldete Kinder je Tag und Gruppe (nur Zahlen) =====
+// Ein Kind gehört zur Woche, wenn es für die Woche gebucht ist (wochen leer = alle Wochen).
+// Angemeldet = nicht für den Tag abgemeldet (status 'ab'). Gruppe = Zuordnung in dieser Woche.
+function kinderInWoche(weekId){
+  return ((kinderCache && kinderCache.kinder) || []).filter(k=>{
+    const w = k.wochen || [];
+    return w.length === 0 || w.includes(weekId);
+  });
+}
+function kinderTagZaehlen(weekId, dayId){
+  const gn = (state.gruppenNamen || []).map(g=>g.name);
+  const proGruppe = {}; gn.forEach(n=>{ proGruppe[n] = {da:0, ab:0}; });
+  const ohne = {da:0, ab:0}; let da = 0, ab = 0;
+  kinderInWoche(weekId).forEach(k=>{
+    const gruppe = (k.gruppen_zuordnung||{})[weekId];
+    const z = (gruppe && proGruppe[gruppe]) ? proGruppe[gruppe] : ohne;
+    if(((k.anmeldungen||{})[dayId]||{}).status === 'ab'){ z.ab++; ab++; } else { z.da++; da++; }
+  });
+  return { gruppen: gn.map(n=>({name:n, da:proGruppe[n].da, ab:proGruppe[n].ab})), ohne, da, ab };
+}
+function kinderWocheStart(){
+  const heute = todayIso();
+  const w = (state.weeks||[]).find(w=>(w.days||[]).some(d=>d.date && d.date >= heute));
+  return (w || (state.weeks||[])[0] || {}).id || null;
+}
+let kwVorherFokus = null;
+function kinderWocheTaste(ev){ if(ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); kinderWocheSchliessen(); } }
+function kinderWocheSchliessen(){
+  const ov = document.getElementById('kwOverlay'); if(ov) ov.remove();
+  document.removeEventListener('keydown', kinderWocheTaste, true);
+  const f = kwVorherFokus; kwVorherFokus = null;
+  if(f && typeof f.focus === 'function'){ try{ f.focus(); }catch(e){} }
+}
+function kinderWocheOeffnen(weekId){
+  const wochen = state.weeks || [];
+  let idx = wochen.findIndex(w=>w.id === weekId); if(idx < 0) idx = 0;
+  const alt = document.getElementById('kwOverlay'); if(alt) alt.remove();
+  if(!kwVorherFokus) kwVorherFokus = document.activeElement;
+  const ov = document.createElement('div');
+  ov.id = 'kwOverlay'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-labelledby','kwTitel');
+  const heute = todayIso();
+  const zeichne = ()=>{
+    const w = wochen[idx];
+    let tab = '';
+    if(!w){ tab = '<p class="dash-empty">Für diese Aktion sind keine Wochen angelegt.</p>'; }
+    else {
+      const tage = w.days || [];
+      const spalten = tage.map(d=>kinderTagZaehlen(w.id, d.id));
+      const kopf = '<tr><th>Gruppe</th>' + tage.map(d=>`<th class="${d.date===heute?'kw-heute':''}">${escapeHtml(d.weekday||'')}${d.date?'<br>'+escapeHtml(fmtDate(d.date)):''}</th>`).join('') + '</tr>';
+      const zelle = (wert, d)=>`<td class="${d.date===heute?'kw-heute':''}">${wert.da}${wert.ab>0?`<span class="kw-ab">${wert.ab} ab</span>`:''}</td>`;
+      const namen = (state.gruppenNamen||[]).map(g=>g.name);
+      let zeilen = namen.map((n,gi)=>'<tr><td>'+escapeHtml(n)+'</td>'+spalten.map((s,ti)=>zelle(s.gruppen[gi], tage[ti])).join('')+'</tr>').join('');
+      if(spalten.some(s=>s.ohne.da+s.ohne.ab>0)) zeilen += '<tr><td>ohne Gruppe</td>'+spalten.map((s,ti)=>zelle(s.ohne, tage[ti])).join('')+'</tr>';
+      zeilen += '<tr class="kw-summe"><td>Summe</td>'+spalten.map((s,ti)=>zelle({da:s.da, ab:s.ab}, tage[ti])).join('')+'</tr>';
+      tab = tage.length ? `<div class="kw-tab"><table>${kopf}${zeilen}</table></div>` : '<p class="dash-empty">Diese Woche hat keine Tage.</p>';
+    }
+    ov.innerHTML = `<div class="dlg"><div class="kw-kopf"><h3 id="kwTitel">Angemeldete Kinder je Tag und Gruppe</h3><button type="button" class="kw-x" id="kwSchliessenX" aria-label="Schließen">✕</button></div>
+      <div class="kw-nav"><button type="button" class="btn ghost" id="kwZurueck" aria-label="Vorherige Woche" ${idx<=0?'disabled':''}>‹</button><span class="kw-woche">${escapeHtml(w?w.label:'')}</span><button type="button" class="btn ghost" id="kwVor" aria-label="Nächste Woche" ${idx>=wochen.length-1?'disabled':''}>›</button></div>
+      ${tab}
+      <p class="kw-hinweis">Zahl = angemeldet (nicht abgemeldet). „ab“ = für den Tag abgemeldet. Nur Zahlen, keine Namen. Grundlage: Reiter „Kinder“ (gebuchte Wochen, Gruppen, Abmeldungen).</p>
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;"><button type="button" class="btn" id="kwSchliessen">Schließen</button></div></div>`;
+  };
+  zeichne();
+  ov.addEventListener('click', ev=>{
+    if(ev.target === ov || ev.target.closest('#kwSchliessenX') || ev.target.closest('#kwSchliessen')){ kinderWocheSchliessen(); return; }
+    if(ev.target.closest('#kwZurueck') && idx>0){ idx--; zeichne(); return; }
+    if(ev.target.closest('#kwVor') && idx<wochen.length-1){ idx++; zeichne(); return; }
+  });
+  document.body.appendChild(ov);
+  document.addEventListener('keydown', kinderWocheTaste, true);
+  const x = document.getElementById('kwSchliessenX'); if(x) x.focus();
 }
 
 function renderGruppenBedarf(){
@@ -12308,7 +12941,7 @@ function renderGruppen(){
   const tbody = document.createElement('tbody');
   state.gruppen.forEach(g=>{
     const tr = document.createElement('tr');
-    if(newIds.has(g.id)) tr.className = 'is-new';
+    if(newIds.has(g.id)){ tr.className = 'is-new'; tr.dataset.neuId = g.id; }
     const isLegacy = !g.zuordnung && (g.betreuer || g.kap || Array.isArray(g.gr) || Array.isArray(g.wo));
     let weekCells = '';
     if(isLegacy){
@@ -14595,6 +15228,140 @@ document.getElementById('nw_intervall_save').addEventListener('click', async ()=
 let emailVorlagenCache = [];
 let emailVorlagenGeladen = false;
 
+// ===== 3.10.0: Freie E-Mail an Personen (Verwaltung → E-Mail) =====
+// Adressen kommen nie ins Frontend; der Server löst die IDs auf. Anhänge werden nur verschickt, nicht gespeichert.
+const FM_MAX_ANHAENGE = 3, FM_MAX_BYTES = 8 * 1024 * 1024;
+const FM_ENDUNGEN = ['pdf','docx','xlsx','jpg','jpeg','png'];
+let fmDaten = null, fmAuswahl = new Set(), fmAnhaenge = [], fmLaedt = false, fmSendet = false;
+function fmKatText(p){
+  const k = p.kategorien || [];
+  return [k.includes('team')?'Team':'', k.includes('vorstand')?'Vorstand':'', k.includes('admin')?'Admin':''].filter(Boolean).join(', ');
+}
+function fmGroesse(b){ return b >= 1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1, Math.round(b/1024))+' KB'; }
+async function fmRendern(){
+  const k = document.getElementById('fmKarte'); if(!k || !isAdmin()) return;
+  if(!fmDaten){
+    k.innerHTML = '<div class="dp-hint" style="margin-top:0;">✉️ E-Mail an Personen schreiben</div><p class="dp-hint">Lädt…</p>';
+    if(fmLaedt) return; fmLaedt = true;
+    try{ fmDaten = await epCallOhneAktion({action:'admin_freie_mail_empfaenger', pass: currentAuthPass}); }
+    catch(e){ fmLaedt = false; k.innerHTML = '<div class="dp-hint" style="margin-top:0;">✉️ E-Mail an Personen schreiben</div><p style="color:#b3261e;">⚠️ '+escapeHtml(e.message)+'</p>'; return; }
+    fmLaedt = false;
+  }
+  const vorlagen = (typeof emailVorlagenCache !== 'undefined' && emailVorlagenCache) ? emailVorlagenCache : [];
+  k.innerHTML = `
+    <div class="dp-hint" style="margin-top:0;"><strong>✉️ E-Mail an Personen schreiben</strong></div>
+    <p style="font-size:0.8rem; color:#7a7266; margin:4px 0 8px 0;">Geht an Teamende mit E-Mail-Adresse <strong>und</strong> Häkchen „Benachrichtigungen“ sowie an Mitglieder mit Adresse. Jede Person bekommt eine eigene Mail, niemand sieht die anderen Adressen. Gruß und Fußzeile (unten) werden ergänzt.</p>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="btn ghost" data-fm-schnell="team" style="width:auto; padding:6px 10px;">Alle Teamenden</button>
+      <button type="button" class="btn ghost" data-fm-schnell="mitglieder" style="width:auto; padding:6px 10px;">Alle Mitglieder</button>
+      <button type="button" class="btn ghost" data-fm-schnell="vorstand" style="width:auto; padding:6px 10px;">Vorstand</button>
+      <button type="button" class="btn ghost" data-fm-schnell="keine" style="width:auto; padding:6px 10px;">Keine</button>
+    </div>
+    <input type="text" id="fmSuche" placeholder="Person suchen…" autocomplete="off" style="width:100%; box-sizing:border-box; margin-top:8px;">
+    <div id="fmListe" style="max-height:240px; overflow:auto; margin-top:6px; border:1px solid #e5ddd0; border-radius:8px; padding:4px 8px;"></div>
+    <div class="dp-hint" id="fmZahl"></div>
+    <label style="font-size:0.85rem; display:block; margin-top:10px;">Vorlage übernehmen
+      <span style="display:flex; gap:6px; margin-top:4px;"><select id="fmVorlage" style="flex:1; min-width:0;"><option value="">– keine –</option>${vorlagen.map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.titel)}</option>`).join('')}</select><button type="button" class="btn ghost" id="fmVorlageBtn" style="width:auto;">Einfügen</button></span>
+    </label>
+    <label style="font-size:0.85rem; display:block; margin-top:8px;">Betreff
+      <input type="text" id="fmBetreff" maxlength="150" style="width:100%; box-sizing:border-box; margin-top:2px;">
+    </label>
+    <label style="font-size:0.85rem; display:block; margin-top:8px;">Text
+      <textarea id="fmText" rows="7" maxlength="10000" style="width:100%; box-sizing:border-box; margin-top:4px;"></textarea>
+    </label>
+    <label style="font-size:0.85rem; display:block; margin-top:8px;">Anhänge (höchstens 3, zusammen 8 MB; PDF, Word, Excel, JPG, PNG)
+      <input type="file" id="fmDatei" multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" style="display:block; margin-top:4px;">
+    </label>
+    <div id="fmAnhangListe"></div>
+    <p style="font-size:0.78rem; color:#7a5a2a; background:#fff7e6; border:1px solid #f0d9a8; border-radius:8px; padding:6px 8px; margin:8px 0 0 0;">Bitte keine Namen oder Daten von Kindern und Familien in Text oder Anhang. Anhänge werden nur verschickt, nicht in der App gespeichert. Im Protokoll steht nur, wie viele Personen die Mail bekommen haben.</p>
+    <button type="button" class="btn" id="fmSendenBtn" style="margin-top:10px;">E-Mail senden</button>
+    <div class="dp-hint" id="fmStatus"></div>`;
+  fmListeZeichnen(); fmAnhaengeZeichnen();
+}
+function fmListeZeichnen(){
+  const el = document.getElementById('fmListe'); if(!el || !fmDaten) return;
+  const q = ((document.getElementById('fmSuche')||{}).value || '').trim().toLowerCase();
+  const zeile = (schl, name, info, erreichbar)=>{
+    if(q && !name.toLowerCase().includes(q)) return '';
+    return `<label style="display:flex; gap:8px; align-items:flex-start; padding:4px 0; ${erreichbar?'':'color:#9a9184;'}"><input type="checkbox" class="fmCb" data-schl="${escapeHtml(schl)}"${fmAuswahl.has(schl)?' checked':''}${erreichbar?'':' disabled'} style="width:auto; flex:0 0 auto; margin-top:3px;"><span style="flex:1; min-width:0;">${escapeHtml(name)}${info?` <span style="font-size:0.78rem; color:#7a7266;">· ${escapeHtml(info)}</span>`:''}${erreichbar?'':' <span style="font-size:0.78rem;">(keine Adresse oder kein Häkchen „Benachrichtigungen“)</span>'}</span></label>`;
+  };
+  const p = (fmDaten.personen||[]).map(x=>zeile('p:'+x.id, x.name, fmKatText(x), x.erreichbar)).join('');
+  const m = (fmDaten.mitglieder||[]).map(x=>zeile('m:'+x.id, x.name, 'Mitglied'+(x.vorstand?', Vorstand':''), x.erreichbar)).join('');
+  el.innerHTML = (p ? '<div class="dp-hint" style="margin:4px 0 0 0;">Kartei (Teamende, Vorstand, Admins)</div>'+p : '') + (m ? '<div class="dp-hint" style="margin:8px 0 0 0;">Mitglieder (Sitzungs-Zugang)</div>'+m : '') || '<p class="dp-hint">Keine Treffer.</p>';
+  fmZahlZeigen();
+}
+function fmVorlagenAuswahlAktualisieren(){
+  const sel = document.getElementById('fmVorlage'); if(!sel) return;
+  const alt = sel.value;
+  sel.innerHTML = '<option value="">– keine –</option>' + (emailVorlagenCache||[]).map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.titel)}</option>`).join('');
+  sel.value = alt;
+}
+function fmZahlZeigen(){ const z = document.getElementById('fmZahl'); if(z) z.textContent = fmAuswahl.size + ' ausgewählt'; }
+function fmAnhaengeZeichnen(){
+  const el = document.getElementById('fmAnhangListe'); if(!el) return;
+  el.innerHTML = fmAnhaenge.map((a,i)=>`<div style="display:flex; gap:6px; align-items:center; font-size:0.85rem; margin-top:4px;">📎 <span style="flex:1; min-width:0; overflow-wrap:anywhere;">${escapeHtml(a.name)} (${fmGroesse(a.groesse)})</span><button type="button" class="btn ghost" data-fm-weg="${i}" style="width:auto; padding:2px 8px;" aria-label="Anhang entfernen">✕</button></div>`).join('');
+}
+function fmDateiLesen(datei){
+  return new Promise((ok, fehler)=>{ const r = new FileReader(); r.onload = ()=>ok(String(r.result).split(',')[1] || ''); r.onerror = ()=>fehler(new Error('Datei konnte nicht gelesen werden.')); r.readAsDataURL(datei); });
+}
+document.getElementById('vwEmailView').addEventListener('click', async ev=>{
+  const t = ev.target, st = document.getElementById('fmStatus');
+  const sch = t.closest('[data-fm-schnell]');
+  if(sch && fmDaten){
+    const art = sch.dataset.fmSchnell;
+    if(art === 'keine') fmAuswahl.clear();
+    (fmDaten.personen||[]).forEach(p=>{ if(!p.erreichbar) return; const k = p.kategorien||[];
+      if((art==='team' && k.includes('team')) || (art==='vorstand' && k.includes('vorstand'))) fmAuswahl.add('p:'+p.id); });
+    (fmDaten.mitglieder||[]).forEach(m=>{ if(!m.erreichbar) return;
+      if(art==='mitglieder' || (art==='vorstand' && m.vorstand)) fmAuswahl.add('m:'+m.id); });
+    fmListeZeichnen(); return;
+  }
+  const weg = t.closest('[data-fm-weg]');
+  if(weg){ fmAnhaenge.splice(Number(weg.dataset.fmWeg), 1); fmAnhaengeZeichnen(); return; }
+  if(t.id === 'fmVorlageBtn'){
+    const id = document.getElementById('fmVorlage').value; const v = (emailVorlagenCache||[]).find(x=>x.id===id); if(!v) return;
+    const b = document.getElementById('fmBetreff'), tx = document.getElementById('fmText');
+    if(!b.value.trim()) b.value = v.titel || '';
+    tx.value = tx.value.trim() ? tx.value.replace(/\s+$/,'') + '\n\n' + (v.text||'') : (v.text||'');
+    return;
+  }
+  if(t.id === 'fmSendenBtn'){
+    if(fmSendet) return;
+    const betreff = document.getElementById('fmBetreff').value.trim(), text = document.getElementById('fmText').value.trim();
+    if(!fmAuswahl.size){ st.textContent = '⚠️ Bitte mindestens eine Person auswählen.'; return; }
+    if(!betreff){ st.textContent = '⚠️ Bitte einen Betreff eingeben.'; return; }
+    if(!text){ st.textContent = '⚠️ Bitte einen Text eingeben.'; return; }
+    const personIds = [...fmAuswahl].filter(s=>s.startsWith('p:')).map(s=>s.slice(2));
+    const mitgliedIds = [...fmAuswahl].filter(s=>s.startsWith('m:')).map(s=>s.slice(2));
+    if(!(await bestaetigen(`E-Mail „${betreff}“ an ${fmAuswahl.size} ausgewählte Person(en) senden${fmAnhaenge.length?` (mit ${fmAnhaenge.length} Anhang/Anhängen)`:''}? Die Mail lässt sich danach nicht zurückholen.`, {ok:'Senden'}))) return;
+    fmSendet = true; t.disabled = true; st.textContent = fmAnhaenge.length ? 'Wird gesendet … (mit Anhang dauert es etwas länger)' : 'Wird gesendet …';
+    try{
+      const r = await epCallOhneAktion({action:'admin_freie_mail_senden', pass: currentAuthPass, betreff, text, personIds, mitgliedIds, anhaenge: fmAnhaenge.map(a=>({name:a.name, base64:a.base64}))});
+      st.textContent = `✓ Versendet an ${r.versendet} Person(en).` + (r.fehlgeschlagen?` ${r.fehlgeschlagen} Mail(s) fehlgeschlagen.`:'') + (r.nichtErreichbar?` ${r.nichtErreichbar} ohne Adresse/Häkchen übersprungen.`:'');
+      document.getElementById('fmBetreff').value = ''; document.getElementById('fmText').value = '';
+      fmAnhaenge = []; fmAnhaengeZeichnen(); document.getElementById('fmDatei').value = '';
+    }catch(e){ st.textContent = '⚠️ ' + e.message; }
+    finally{ fmSendet = false; t.disabled = false; }
+  }
+});
+document.getElementById('vwEmailView').addEventListener('input', ev=>{ if(ev.target.id === 'fmSuche') fmListeZeichnen(); });
+document.getElementById('vwEmailView').addEventListener('change', async ev=>{
+  const t = ev.target;
+  if(t.classList && t.classList.contains('fmCb')){ if(t.checked) fmAuswahl.add(t.dataset.schl); else fmAuswahl.delete(t.dataset.schl); fmZahlZeigen(); return; }
+  if(t.id === 'fmDatei'){
+    const st = document.getElementById('fmStatus'); st.textContent = '';
+    for(const d of [...(t.files||[])]){
+      const endung = (d.name.split('.').pop()||'').toLowerCase();
+      if(!FM_ENDUNGEN.includes(endung)){ st.textContent = `⚠️ „${d.name}“: nur PDF, Word (.docx), Excel (.xlsx), JPG und PNG.`; continue; }
+      if(fmAnhaenge.length >= FM_MAX_ANHAENGE){ st.textContent = '⚠️ Höchstens 3 Anhänge.'; break; }
+      const summe = fmAnhaenge.reduce((s,a)=>s+a.groesse,0) + d.size;
+      if(summe > FM_MAX_BYTES){ st.textContent = `⚠️ „${d.name}“ ist zu groß: zusammen höchstens 8 MB (jetzt ${fmGroesse(summe)}).`; continue; }
+      try{ fmAnhaenge.push({name:d.name, groesse:d.size, base64: await fmDateiLesen(d)}); }catch(e){ st.textContent = '⚠️ ' + e.message; }
+    }
+    t.value = ''; fmAnhaengeZeichnen();
+  }
+});
+
 async function renderVwEmail(){
   if(!isAdmin()) return;
   if(!globaleEinstellungenGeladen && !globaleEinstellungenLoading){
@@ -14622,6 +15389,7 @@ async function renderVwEmail(){
       return;
     }
   }
+  if(fmDaten) fmVorlagenAuswahlAktualisieren();
   if(emailVorlagenCache.length === 0){
     list.innerHTML = '<p style="color:#7a7266; margin:0;">Noch keine Vorlagen angelegt.</p>';
     return;
@@ -16093,7 +16861,7 @@ function renderPersonalTabelle(list, gefiltertesPersonal, dayLookup, vorherigerS
   const tbody = document.createElement('tbody');
   gefiltertesPersonal.forEach(p=>{
     const tr = document.createElement('tr');
-    if(newIds.has(p.id)) tr.className = 'is-new';
+    if(newIds.has(p.id)){ tr.className = 'is-new'; tr.dataset.neuId = p.id; }
     const felder = baueTeamendenFelder(p, dayLookup);
     const dayCells = Array.isArray(p.einsatzTage)
       ? `<td class="pe-tage-cell">${felder.tageInner}</td>`
@@ -16179,6 +16947,7 @@ function renderPersonalKacheln(list, gefiltertesPersonal, dayLookup){
     } else {
       const kachel = document.createElement('div');
       kachel.className = 'pe-kachel' + (newIds.has(p.id) ? ' is-new' : '');
+      if(newIds.has(p.id)) kachel.dataset.neuId = p.id;
       const ampelFarbe = felder.anzahlTageP===0 ? 'var(--ink-soft)' : (felder.ausgezahltWert ? '#3E8E4A' : '#C98A1F');
       const ampelTitel = felder.anzahlTageP===0 ? 'Keine Einsatztage' : (felder.ausgezahltWert ? 'Ausgezahlt' : 'Noch nicht ausgezahlt');
       kachel.innerHTML = `
@@ -16412,7 +17181,7 @@ function renderEinkauf(){
     const row = document.createElement('label');
     const dateHint = (e.done && e.date) ? `<span style="color:var(--ink-soft); font-size:0.78rem; margin-left:6px;">(${fmtDateFull(e.date)})</span>` : '';
     row.innerHTML = `<input type="checkbox" ${e.done?'checked':''}> <span class="${e.done?'done':''}">${escapeHtml(e.text)}</span>${dateHint}${newIds.has(e.id)?'<span class="badge-new">NEU</span>':''} <button class="del" style="margin-left:auto;">✕</button>`;
-    if(newIds.has(e.id)) row.className = 'is-new';
+    if(newIds.has(e.id)){ row.className = 'is-new'; row.dataset.neuId = e.id; }
     // Abhaken: erledigt / offen umschalten
     row.querySelector('input').addEventListener('change', async (ev)=>{
       const checked = ev.target.checked;
@@ -16491,6 +17260,14 @@ document.getElementById('ek_add').addEventListener('click', async ()=>{
   const date = document.getElementById('ek_date').value;
   const text = document.getElementById('ek_text').value.trim();
   if(!text) return;
+  // 4.1.0: gleicher Artikel schon offen auf der Liste? (Groß-/Kleinschreibung, Leerzeichen egal)
+  const norm = s => String(s||'').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
+  const doppelt = (state.einkauf || []).find(x=>!x.done && norm(x.text) === norm(text));
+  if(doppelt){
+    const wann = doppelt.date ? `${isoWeekdayShort(doppelt.date)}, ${fmtDateFull(doppelt.date)}` : 'ohne Datum';
+    const ok = await bestaetigen(`„${doppelt.text}“ steht schon offen auf der Einkaufsliste (${wann}).\n\nTrotzdem noch einmal hinzufügen?`, {ok: 'Trotzdem hinzufügen', abbrechen: 'Abbrechen'});
+    if(!ok){ document.getElementById('ek_text').focus(); return; }
+  }
   const newItem = {id:cid(), date, text, done:false};
   await commit(s=>{
     if(!Array.isArray(s.einkauf)) s.einkauf = [];
@@ -16522,6 +17299,7 @@ function renderMaterial(){
     const row = document.createElement('label');
     row.innerHTML = `<input type="checkbox" ${m.done?'checked':''}> <span class="${m.done?'done':''}">${escapeHtml(m.text)}</span>${newIds.has(m.id)?'<span class="badge-new">NEU</span>':''} <button class="del" style="margin-left:auto;" data-id="${m.id}">✕</button>`;
     row.className = newIds.has(m.id) ? 'is-new' : '';
+    if(newIds.has(m.id)) row.dataset.neuId = m.id;
     row.querySelector('input').addEventListener('change', async (e)=>{
       const checked = e.target.checked;
       await commit(s=>{
@@ -17431,7 +18209,7 @@ function renderTodos(){
     const adminTag = (isAdmin() && t.visibility==='admin') ? '<span class="tag" style="margin-left:6px;">Nur Admin</span>' : '';
     const doneDateHint = (t.done && t.date) ? `<span style="color:var(--ink-soft); font-size:0.78rem; margin-left:6px;">(${fmtDateFull(t.date)})</span>` : '';
     row.innerHTML = `<input type="checkbox" ${t.done?'checked':''}> <span class="${t.done?'done':''}">${escapeHtml(t.text)}</span>${adminTag}${doneDateHint}${newIds.has(t.id)?'<span class="badge-new">NEU</span>':''}<input type="date" class="todo-move-date" value="${t.date||''}" title="Auf einen anderen Tag verschieben (leer = ohne Datum)" style="margin-left:auto;"><button class="del">✕</button>`;
-    if(newIds.has(t.id)) row.className = 'is-new';
+    if(newIds.has(t.id)){ row.className = 'is-new'; row.dataset.neuId = t.id; }
     row.querySelector('input[type="checkbox"]').addEventListener('change', async (e)=>{
       const checked = e.target.checked;
       await commit(s=>{
@@ -17866,6 +18644,8 @@ async function epCallRohEinmal(payload){
     if(data.code === 'rolleToken_ungueltig' && payload && payload.action !== 'login_check'){
       rolleSitzungBeendet(); // bewusst nicht awaited — Seite laedt neu
     }
+    // 4.0.0 (F10): Anmeldung fuer ein Kind gilt nicht mehr (abgelaufen / neuer Code)
+    if(data.code === 'elternToken_ungueltig' && userRole === 'eltern' && payload) elternTokenUngueltig(payload.pass);
     if(data.code === 'personToken_ungueltig' && userRole === 'team'){
       behandlePersonTokenAblauf(); // bewusst nicht awaited — Fehler unten wird trotzdem geworfen
     } else if(data.code === 'personToken_ungueltig' && userRole === 'mitglied'){
@@ -19265,7 +20045,7 @@ async function renderKinderAdmin(){
   status.textContent = 'Lädt…';
   try{
     const data = await epCall({action:'admin_list', pass: currentAuthPass});
-    kinderCache = { kinder: data.kinder || [], days: data.days || [] };
+    kinderCache = { kinder: data.kinder || [], days: data.days || [], elternCodes: data.elternCodes || {} };
     status.textContent = '';
   }catch(e){
     status.textContent = '⚠️ ' + e.message;
@@ -19432,7 +20212,144 @@ document.getElementById('thSchnell_add').addEventListener('click', async ()=>{
   btn.disabled = false;
 });
 
+// ---------- 4.0.0 (F10): Eltern-Zugangscodes (nur Admin) ----------
+// Die Codes kommen nur einmal vom Server und leben nur im Dialog, bis er geschlossen wird.
+function kCodeZelle(k){
+  const seit = (kinderCache.elternCodes || {})[k.id];
+  return seit
+    ? `<span title="Code erzeugt am ${escapeHtml(fmtDateDe(String(seit).slice(0,10)))}">✓</span>`
+    : '<span class="dp-hint" style="margin:0;" title="Noch kein Code">–</span>';
+}
+function kCodesStandAnzeigen(){
+  const card = document.getElementById('kinderElternCodesCard');
+  if(!card) return;
+  card.style.display = isAdmin() ? 'block' : 'none';
+  if(!isAdmin()) return;
+  const codes = kinderCache.elternCodes || {};
+  const n = kinderCache.kinder.length;
+  const mit = kinderCache.kinder.filter(k=>codes[k.id]).length;
+  document.getElementById('k_codes_stand').textContent = n ? `${mit} von ${n} Kindern haben einen Code.` : 'Noch keine Kinder angelegt.';
+  document.getElementById('k_codes_fehlende_btn').disabled = !n || mit === n;
+}
+function kCodesLink(){ return location.origin + location.pathname + '?aktion=' + encodeURIComponent(currentAktionId || ''); }
+function kCodesAktionName(){ return (currentAktionInfo && currentAktionInfo.name) ? currentAktionInfo.name : ''; }
+
+async function kCodesErzeugen(modus){
+  const st = document.getElementById('k_codes_status');
+  st.textContent = '';
+  const codesVorher = kinderCache.elternCodes || {};
+  let ids;
+  if(modus === 'neu'){
+    ids = [...kinderSelected].filter(id=>kinderCache.kinder.some(k=>k.id === id));
+    if(!ids.length){ st.textContent = 'Bitte zuerst in der Liste die Kinder anhaken, die einen neuen Code bekommen sollen.'; return; }
+    const mitCode = ids.filter(id=>codesVorher[id]).length;
+    const ok = await bestaetigen(`Für ${ids.length} Kind(er) einen neuen Code erzeugen?` + (mitCode
+      ? `\n\nBei ${mitCode} Kind(ern) gilt der bisherige Code dann sofort nicht mehr. Auch Eltern, die schon angemeldet sind, müssen den neuen Code eingeben.` : ''),
+      {ok: 'Neuen Code erzeugen', abbrechen: 'Abbrechen', gefahr: mitCode > 0});
+    if(!ok) return;
+  } else {
+    ids = kinderCache.kinder.filter(k=>!codesVorher[k.id]).map(k=>k.id);
+    if(!ids.length){ st.textContent = 'Alle Kinder haben schon einen Code.'; return; }
+  }
+  st.textContent = 'Erzeuge Codes…';
+  try{
+    const data = await epCall({action:'admin_eltern_codes_erzeugen', pass: currentAuthPass, modus, kindIds: ids});
+    const codes = data.codes || {};
+    const kinder = kinderCache.kinder.filter(k=>codes[k.id])
+      .sort((x,y)=>(x.nachname||'').localeCompare(y.nachname||'', 'de') || (x.vorname||'').localeCompare(y.vorname||'', 'de'));
+    kinderCache.elternCodes = {...codesVorher};
+    kinder.forEach(k=>{ kinderCache.elternCodes[k.id] = data.erstelltAm || new Date().toISOString(); });
+    st.textContent = kinder.length ? '' : 'Es wurden keine Codes erzeugt.';
+    renderKinderList();
+    if(kinder.length) kCodesDialog(kinder, codes);
+  }catch(e){
+    st.textContent = '⚠️ ' + e.message;
+  }
+}
+
+function kCodesDialog(kinder, codes){
+  let gesichert = false;
+  const ov = document.createElement('div');
+  ov.id = 'kCodesOverlay';
+  const kurz = kinder.length <= 5
+    ? '<div style="margin:0 0 12px 0;">' + kinder.map(k=>`<div style="display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #eee; padding:4px 0;"><span>${escapeHtml(k.vorname)} ${escapeHtml(k.nachname)}</span><span class="k-code">${escapeHtml(codes[k.id])}</span></div>`).join('') + '</div>'
+    : '';
+  ov.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="kCodesTitel">' +
+    `<h3 id="kCodesTitel" style="margin:0 0 8px 0;">🔑 ${kinder.length} Eltern-Code(s) erzeugt</h3>` +
+    '<p class="dlg-text">Die Codes werden <strong>nur jetzt</strong> angezeigt. Speichere sie gleich als <strong>PDF</strong> (ein Zettel pro Kind zum Verteilen) oder als <strong>Excel</strong> (für die Serienmail). Die Dateien enthalten die Codes im Klartext: nur verschlüsselt aufbewahren (z. B. in KeePass) und nach dem Verteilen löschen. Das Geburtsdatum steht bewusst nicht darauf – es ist der zweite Schlüssel.</p>' +
+    kurz +
+    '<div class="dlg-knoepfe"><button type="button" class="btn" id="kCodesPdfBtn">📄 PDF mit Zetteln</button><button type="button" class="btn" id="kCodesXlsxBtn">📊 Excel für Serienmail</button><button type="button" class="btn ghost" id="kCodesZuBtn">Schließen</button></div>' +
+    '<div class="dp-hint" id="kCodesDlgStatus" style="margin-top:8px;"></div></div>';
+  document.body.appendChild(ov);
+  const st = ov.querySelector('#kCodesDlgStatus');
+  ov.querySelector('#kCodesPdfBtn').addEventListener('click', async ()=>{
+    try{ await kCodesPdf(kinder, codes); gesichert = true; st.textContent = 'PDF gespeichert.'; }
+    catch(e){ st.textContent = '⚠️ PDF fehlgeschlagen: ' + e.message; }
+  });
+  ov.querySelector('#kCodesXlsxBtn').addEventListener('click', async ()=>{
+    try{ await kCodesExcel(kinder, codes); gesichert = true; st.textContent = 'Excel gespeichert.'; }
+    catch(e){ st.textContent = '⚠️ Excel fehlgeschlagen: ' + e.message; }
+  });
+  ov.querySelector('#kCodesZuBtn').addEventListener('click', async ()=>{
+    if(!gesichert && kinder.length > 5){
+      const ok = await bestaetigen('Du hast die Codes noch nicht gespeichert. Nach dem Schließen sind sie nicht mehr abrufbar (du kannst aber jederzeit neue erzeugen; die alten gelten dann nicht mehr). Trotzdem schließen?', {ok: 'Schließen', abbrechen: 'Zurück', gefahr: true});
+      if(!ok) return;
+    }
+    ov.remove();
+  });
+}
+
+async function kCodesPdf(kinder, codes){
+  await ladeBibliothek('jspdf');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit: 'mm', format: 'a4'});
+  const link = kCodesLink();
+  const aktion = kCodesAktionName();
+  const hoehe = 99;
+  kinder.forEach((k, i)=>{
+    const platz = i % 3;
+    if(i > 0 && platz === 0) doc.addPage();
+    const y0 = platz * hoehe;
+    doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text('AWO Jugendwerk Erftstadt · Eltern-Zugang', 15, y0 + 12);
+    doc.setTextColor(0); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+    doc.text(`Für: ${k.vorname || ''} ${k.nachname || ''}`.trim(), 15, y0 + 21);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    if(aktion) doc.text(doc.splitTextToSize('Aktion: ' + aktion, 180), 15, y0 + 28);
+    doc.text('So meldet ihr euch an:', 15, y0 + 37);
+    doc.text('1. Diesen Link öffnen:', 15, y0 + 43);
+    doc.setFontSize(9); doc.text(doc.splitTextToSize(link, 170), 22, y0 + 48); doc.setFontSize(10);
+    doc.text('2. Den Code unten und das Geburtsdatum eures Kindes eingeben.', 15, y0 + 55);
+    doc.text('3. Fertig: Ihr seht nur die Angaben zu eurem Kind.', 15, y0 + 61);
+    doc.setDrawColor(150); doc.roundedRect(15, y0 + 65, 180, 17, 3, 3);
+    doc.setFontSize(10); doc.text('Zugangscode:', 20, y0 + 75.5);
+    doc.setFont('courier', 'bold'); doc.setFontSize(20); doc.text(String(codes[k.id] || ''), 55, y0 + 76.5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+    doc.text(doc.splitTextToSize('Bitte den Code nicht weitergeben. Geschwister haben jeweils einen eigenen Code. Code verloren? Beim Team melden: ihr bekommt einen neuen, der alte gilt dann nicht mehr.', 180), 15, y0 + 88);
+    doc.setTextColor(0);
+    if(platz < 2 && i < kinder.length - 1){
+      doc.setLineDashPattern([2, 2], 0); doc.setDrawColor(180); doc.line(5, y0 + hoehe, 205, y0 + hoehe); doc.setLineDashPattern([], 0);
+    }
+  });
+  doc.save(`eltern-codes_${stamp()}.pdf`);
+}
+
+async function kCodesExcel(kinder, codes){
+  await ladeBibliothek('xlsx');
+  const link = kCodesLink();
+  const zeilen = [['Vorname', 'Nachname', 'Zugangscode', 'Link']].concat(kinder.map(k=>[k.vorname || '', k.nachname || '', codes[k.id] || '', link]));
+  const ws = XLSX.utils.aoa_to_sheet(zeilen);
+  ws['!cols'] = [{wch: 16}, {wch: 18}, {wch: 18}, {wch: 70}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Eltern-Codes');
+  XLSX.writeFile(wb, `eltern-codes_${stamp()}.xlsx`);
+}
+
+document.getElementById('k_codes_fehlende_btn').addEventListener('click', ()=>kCodesErzeugen('fehlende'));
+document.getElementById('k_codes_neu_btn').addEventListener('click', ()=>kCodesErzeugen('neu'));
+
 function renderKinderList(){
+  kCodesStandAnzeigen();
   const list = document.getElementById('kinderList');
   const query = normName(document.getElementById('k_search').value);
   const sortFeld = document.getElementById('k_sort').value; // 'nachname' oder 'vorname'
@@ -19487,7 +20404,7 @@ function renderKinderList(){
   const table = document.createElement('table');
   table.className = 'pe-table';
   table.innerHTML = `<thead><tr>
-    ${isAdmin() ? '<th><input type="checkbox" id="k_select_all"></th>' : ''}<th>Name</th><th>Geburtsdatum</th><th>Woche</th><th>Gruppe</th><th>Einwilligung</th><th>Schminken</th><th title="Früherer Wert ohne Zweck (Import aus dem Anmeldeprogramm)">Foto (alt)</th><th title="W = Website, P = Print, S = Social Media, Ö = Öffentlichkeitsarbeit">Foto je Zweck</th><th>Video</th><th>Abholberechtigte</th><th></th><th></th>
+    ${isAdmin() ? '<th><input type="checkbox" id="k_select_all"></th>' : ''}<th>Name</th><th>Geburtsdatum</th><th>Woche</th><th>Gruppe</th><th>Einwilligung</th><th>Schminken</th><th title="Früherer Wert ohne Zweck (Import aus dem Anmeldeprogramm)">Foto (alt)</th><th title="W = Website, P = Print, S = Social Media, Ö = Öffentlichkeitsarbeit">Foto je Zweck</th><th>Video</th><th>Abholberechtigte</th>${isAdmin() ? '<th title="Eltern-Zugangscode vorhanden (seit)">Eltern-Code</th>' : ''}<th></th><th></th>
   </tr></thead>`;
   const tbody = document.createElement('tbody');
   const gruppenOptions = alleGruppenOptionen();
@@ -19587,6 +20504,7 @@ function renderKinderList(){
       <td>${fotoZweckeZelle}</td>
       <td>${videoZelle}</td>
       <td>${abholZelle}</td>
+      ${isAdmin() ? `<td>${kCodeZelle(k)}</td>` : ''}
       <td><button class="btn ghost k-details" data-id="${k.id}">${kinderExpanded.has(k.id)?'Details ▲':'Details ▼'}</button></td>
       <td>${isAdmin() ? `<button class="del k-delete" data-id="${k.id}">Löschen</button>` : ''}</td>
     `;
@@ -19595,7 +20513,7 @@ function renderKinderList(){
     if(kinderExpanded.has(k.id)){
       const detailTr = document.createElement('tr');
       const detailTd = document.createElement('td');
-      detailTd.colSpan = isAdmin() ? 13 : 12;
+      detailTd.colSpan = isAdmin() ? 14 : 12;
       detailTd.style.background = '#FAF7F0';
       const rows = allDays.map(d=>{
         const entry = (k.anmeldungen||{})[d.id] || {};
@@ -21479,6 +22397,7 @@ async function ladeElternHinweise(){
 document.getElementById('elternLogoutBtn').addEventListener('click', ()=>{
   // F3: auch das Token entfernen (vorher blieb hier das Passwort im Browser liegen)
   rolleSitzungLoeschen();
+  elternTokensAlleLoeschen(); // 4.0.0: Anmeldungen pro Kind
   location.reload();
 });
 
@@ -21498,7 +22417,7 @@ document.getElementById('ec_change').addEventListener('click', ()=>{
   document.getElementById('elternChildStage').style.display = 'none';
   document.getElementById('elternSearchStage').style.display = 'block';
   document.getElementById('es_error').textContent = '';
-  document.getElementById('es_nachname').value = '';
+  document.getElementById('es_code').value = '';
   document.getElementById('es_geburtsdatum').value = '';
   document.getElementById('es_zurueck_btn').style.display = elternKinderListe.length > 0 ? 'block' : 'none';
 });
@@ -21508,7 +22427,8 @@ document.getElementById('es_zurueck_btn').addEventListener('click', ()=>{
   document.getElementById('elternChildStage').style.display = 'block';
 });
 
-document.getElementById('es_submit').addEventListener('click', ()=>elternSuchen());
+document.getElementById('es_submit').addEventListener('click', ()=>elternCodeAnmelden());
+['es_code','es_geburtsdatum'].forEach(id=>document.getElementById(id).addEventListener('keydown', (e)=>{ if(e.key === 'Enter') elternCodeAnmelden(); }));
 
 // elternAktiviereKind: macht ein (neu gefundenes oder bereits bekanntes)
 // Kind zum aktiven Kind und rendert alles Kind-bezogene neu — OHNE
@@ -21520,10 +22440,13 @@ document.getElementById('es_submit').addEventListener('click', ()=>elternSuchen(
 // kurzzeitig veraltet).
 function elternSyncKindImCache(){
   const idx = elternKinderListe.findIndex(e=>e.child.id === elternCurrentChild.id);
-  if(idx >= 0) elternKinderListe[idx] = {child: elternCurrentChild, days: elternKinderListe[idx].days};
+  if(idx >= 0) elternKinderListe[idx] = {...elternKinderListe[idx], child: elternCurrentChild};
 }
 
 function elternAktiviereKind(child, days){
+  // 4.0.0: jedes Kind hat sein eigenes Token; alle Aufrufe laufen mit dem des aktiven Kindes
+  const eintragToken = elternKinderListe.find(e=>e.child.id === child.id);
+  if(eintragToken && eintragToken.token) currentAuthPass = eintragToken.token;
   elternCurrentChild = child;
   elternDays = days;
   renderElternKinderTabs();
@@ -21554,51 +22477,130 @@ function renderElternKinderTabs(){
   });
 }
 
-async function elternSuchen(vornameAuswahl){
-  const nachname = document.getElementById('es_nachname').value.trim();
-  const geburtsdatum = document.getElementById('es_geburtsdatum').value;
+// ---------- 4.0.0 (F10): Anmeldung mit Code pro Kind + Geburtsdatum ----------
+// Pro Kind ein eigenes Eltern-Token (30 Tage). Im Browser liegen nur die Tokens
+// (keine Namen, kein Code, kein Geburtsdatum), getrennt nach Aktion.
+const ELTERN_TOKENS_KEY = 'elternTokensV1';
+function elternTokensAlleLesen(){
+  try{ const o = JSON.parse(localStorage.getItem(ELTERN_TOKENS_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; }
+}
+function elternTokensLesen(){
+  const liste = elternTokensAlleLesen()[currentAktionId];
+  return Array.isArray(liste) ? liste.filter(t => t && typeof t.token === 'string' && t.bis > Date.now()) : [];
+}
+function elternTokensSchreiben(liste){
+  try{
+    const alle = elternTokensAlleLesen();
+    alle[currentAktionId] = liste;
+    Object.keys(alle).forEach(k=>{
+      alle[k] = (Array.isArray(alle[k]) ? alle[k] : []).filter(t => t && typeof t.token === 'string' && t.bis > Date.now());
+      if(!alle[k].length) delete alle[k];
+    });
+    if(Object.keys(alle).length) localStorage.setItem(ELTERN_TOKENS_KEY, JSON.stringify(alle));
+    else localStorage.removeItem(ELTERN_TOKENS_KEY);
+  }catch(e){}
+}
+function elternTokensSpeichern(){
+  elternTokensSchreiben(elternKinderListe.filter(e=>e.token).map(e=>({token: e.token, bis: e.bis})));
+}
+function elternTokensAlleLoeschen(){ try{ localStorage.removeItem(ELTERN_TOKENS_KEY); }catch(e){} }
+
+function elternAktionDatenLaden(){
+  if(elternAktionDatenGeladen) return;
+  elternAktionDatenGeladen = true;
+  ladeElternUmfragen();
+  ladeLaeuseStatus();
+}
+
+function elternCodeStufeZeigen(meldung){
+  document.getElementById('elternChildStage').style.display = 'none';
+  document.getElementById('elternSearchStage').style.display = 'block';
+  document.getElementById('es_zurueck_btn').style.display = elternKinderListe.length > 0 ? 'block' : 'none';
+  document.getElementById('es_error').textContent = meldung || '';
+}
+
+// Start ueber den Eltern-Link: gemerkte Anmeldungen dieser Aktion wiederherstellen.
+async function elternCodeStart(){
+  userRole = 'eltern';
+  currentAuthPass = '';
+  // Anmeldung mit dem alten gemeinsamen Eltern-Passwort gilt nicht mehr
+  const alt = rolleSitzungLesen();
+  if(alt && alt.o.rolle === 'eltern') rolleSitzungLoeschen();
+  unlockElternApp();
+  elternCodeStufeZeigen('');
+  const gespeichert = elternTokensLesen();
+  if(!gespeichert.length) return;
+  const behalten = [];
+  let fehler = '';
+  for(const t of gespeichert){
+    try{
+      const data = await epCallRohEinmal({action:'lookup', pass: t.token});
+      if(!elternKinderListe.some(e=>e.child.id === data.child.id)) elternKinderListe.push({child: data.child, days: data.days || [], token: t.token, bis: t.bis});
+      behalten.push(t);
+    }catch(e){
+      if(e.status !== 401){ behalten.push(t); if(!fehler) fehler = e.message; } // ohne Netz: Anmeldung behalten
+    }
+  }
+  elternTokensSchreiben(behalten);
+  if(elternKinderListe.length){
+    elternAktiviereKind(elternKinderListe[0].child, elternKinderListe[0].days);
+    elternAktionDatenLaden();
+  } else if(fehler){
+    elternCodeStufeZeigen('Eure gespeicherte Anmeldung konnte gerade nicht geladen werden: ' + fehler);
+  } else if(behalten.length < gespeichert.length){
+    elternCodeStufeZeigen('Eure Anmeldung gilt nicht mehr (abgelaufen oder neuer Code). Bitte den Code erneut eingeben.');
+  }
+}
+
+async function elternCodeAnmelden(){
+  const codeEl = document.getElementById('es_code');
+  const datumEl = document.getElementById('es_geburtsdatum');
   const errEl = document.getElementById('es_error');
-  const mehrdeutigWrap = document.getElementById('es_mehrdeutig');
+  const code = codeEl.value.trim();
+  const geburtsdatum = datumEl.value;
   errEl.textContent = '';
-  if(!nachname || !geburtsdatum){
-    errEl.textContent = 'Bitte Nachname und Geburtsdatum eingeben.';
+  if(!code || !geburtsdatum){
+    errEl.textContent = 'Bitte den Code vom Zettel und das Geburtsdatum eures Kindes eingeben.';
     return;
   }
+  const btn = document.getElementById('es_submit');
+  btn.disabled = true;
   try{
-    const payload = {action:'lookup', nachname, geburtsdatum};
-    if(vornameAuswahl) payload.vorname = vornameAuswahl;
-    const data = await epCall(payload);
-    if(data.mehrdeutig){
-      mehrdeutigWrap.style.display = 'block';
-      const liste = document.getElementById('es_mehrdeutig_liste');
-      liste.innerHTML = '';
-      data.vornamen.forEach(vn=>{
-        const btn = document.createElement('button');
-        btn.className = 'btn ghost';
-        btn.textContent = vn;
-        btn.addEventListener('click', ()=>elternSuchen(vn));
-        liste.appendChild(btn);
-      });
-      return;
-    }
-    mehrdeutigWrap.style.display = 'none';
-    // Schon in dieser Sitzung gefunden (z.B. versehentlich erneut gesucht)?
-    // Dann nicht doppelt in die Liste aufnehmen, nur aktivieren.
-    const bestehenderIndex = elternKinderListe.findIndex(e=>e.child.id === data.child.id);
-    if(bestehenderIndex >= 0){
-      elternKinderListe[bestehenderIndex] = {child: data.child, days: data.days || []};
-    } else {
-      elternKinderListe.push({child: data.child, days: data.days || []});
-    }
+    // ohne pass: die Anmeldung selbst braucht kein Token
+    const data = await epCallRohEinmal({action:'eltern_code_anmelden', aktionId: currentAktionId, code, geburtsdatum});
+    codeEl.value = '';
+    datumEl.value = '';
+    const i = elternKinderListe.findIndex(e=>e.child.id === data.child.id);
+    const eintrag = {child: data.child, days: data.days || [], token: data.elternToken, bis: data.elternTokenBis};
+    if(i >= 0) elternKinderListe[i] = eintrag; else elternKinderListe.push(eintrag);
+    elternTokensSpeichern();
     elternAktiviereKind(data.child, data.days || []);
-    if(!elternAktionDatenGeladen){
-      elternAktionDatenGeladen = true;
-      ladeElternUmfragen();
-      ladeLaeuseStatus();
-    }
+    elternAktionDatenLaden();
   }catch(e){
-    mehrdeutigWrap.style.display = 'none';
-    errEl.textContent = e.message;
+    const msg = String(e && e.message || '');
+    errEl.textContent = (navigator.onLine === false || /failed to fetch|networkerror|load failed/i.test(msg))
+      ? 'Keine Verbindung zum Server. Bitte Internetverbindung prüfen und noch einmal versuchen.' : msg;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+// Server meldet: Anmeldung fuer dieses Kind gilt nicht mehr -> Kind aus der Liste nehmen.
+function elternTokenUngueltig(token){
+  const i = elternKinderListe.findIndex(e=>e.token && e.token === token);
+  if(i < 0) return;
+  const warAktiv = !!(elternCurrentChild && elternKinderListe[i].child.id === elternCurrentChild.id);
+  elternKinderListe.splice(i, 1);
+  elternTokensSpeichern();
+  if(!warAktiv){ renderElternKinderTabs(); return; }
+  const meldung = 'Die Anmeldung für ein Kind gilt nicht mehr (abgelaufen oder neuer Code). Bitte den Code erneut eingeben.';
+  if(elternKinderListe.length){
+    elternAktiviereKind(elternKinderListe[0].child, elternKinderListe[0].days);
+    alert(meldung);
+  } else {
+    elternCurrentChild = null;
+    currentAuthPass = '';
+    elternCodeStufeZeigen(meldung);
   }
 }
 
@@ -21880,10 +22882,10 @@ document.getElementById('ec_save').addEventListener('click', async ()=>{
 // ================================================================
 const ANLEITUNG_DATEN = {
   start: { titel: 'Start (Übersicht)', modul: null, adminOnly: false, html: `
-    <p>Die Startseite beim Öffnen einer Aktion, aus Kacheln aufgebaut: Datum heute, Wetter für die nächsten Aktionstage, automatische Konflikt-Prüfung (z.B. Person einer Gruppe zugeordnet, aber kein Einsatztag), Kinder- und Teamendenanzahl pro Gruppe, offene Einkäufe, offene Materialpunkte und To-Dos heute. Nur für Admin zusätzlich: kranke Teamende heute, freigeschaltete Teamende, Kinder ohne geklärte Foto-/Video-Erlaubnis (mindestens ein Foto-Zweck oder Video offen), fehlende/ablaufende Nachweise und die letzten Änderungen im Team.</p>
+    <p>Die Startseite beim Öffnen einer Aktion, aus Kacheln aufgebaut: Datum heute, Wetter für die nächsten Aktionstage, automatische Konflikt-Prüfung (z.B. Person einer Gruppe zugeordnet, aber kein Einsatztag), angemeldete Kinder heute pro Gruppe (ohne Abgemeldete; Tipp darauf öffnet die Wochenübersicht Tage × Gruppen, nur Zahlen), Teamendenanzahl pro Gruppe, offene Einkäufe, offene Materialpunkte und To-Dos heute. Nur für Admin zusätzlich: kranke Teamende heute, freigeschaltete Teamende, Kinder ohne geklärte Foto-/Video-Erlaubnis (mindestens ein Foto-Zweck oder Video offen), fehlende/ablaufende Nachweise und die letzten Änderungen im Team.</p>
     <p>Admin kann einzelne Kacheln unter „Aktion verwalten → Sichtbar &amp; Zugang → Kacheln auf der Startseite" ausblenden. Die Betreuungsschlüssel-Warnung steht nicht hier, sondern in der Tagesübersicht im Reiter „Kinder".</p>
     <p>Falls hinterlegt (Admin unter „Aktion verwalten"): eine zweite Zeile „📅 Offiziell: …" mit dem offiziellen Beginn/Ende der Aktion — unabhängig vom Arbeitszeitraum, der den Verwaltungs-Kalender füllt (z.B. wenn das Team schon einen Tag vorher zum Aufbau anreist). Aktuell nur hier innerhalb der Aktion sichtbar.</p>
-    <p>Auf jede Kachel klicken springt direkt in den passenden Reiter.</p>` },
+    <p>Auf jede Kachel klicken springt direkt in den passenden Reiter; die Kachel „Angemeldete Kinder heute“ öffnet stattdessen die Wochenübersicht.</p>` },
 
   programm: { titel: 'Programm', modul: 'programm', adminOnly: false, html: `
     <p>1. Woche wählen (oben) → 2. Tag wählen (Mo–Fr) → 3. Unten Uhrzeit, Titel, Ort, Verantwortliche eintragen, „+ Hinzufügen".</p>
@@ -21940,6 +22942,12 @@ const ANLEITUNG_DATEN = {
     <p><strong>„Foto (alt)"</strong> ist der frühere Wert ohne Zweck aus dem Excel-Import. Er bleibt zur Ansicht stehen, gilt aber <strong>nicht</strong> als Erlaubnis für einen der vier Zwecke und wird nicht übertragen. Die <strong>Video</strong>-Erlaubnis pflegt weiterhin nur das Team (nicht im Eltern-Zugang).</p>
     <p><strong>Wichtig:</strong> Die Spalten „Foto (alt)" und „Video" sind nicht über den Eltern-Zugang sichtbar oder änderbar. Die Foto-Zwecke dagegen tragen die Eltern selbst ein und können sie jederzeit ändern; jede Änderung steht im Eltern-Änderungsprotokoll.</p>` },
 
+  kinder_eltern_codes: { titel: 'Eltern-Zugangscodes', modul: 'kinder', adminOnly: true, html: `
+    <p>Nur für Admins. Jedes Kind bekommt einen eigenen Code (12 Zeichen, z. B. <code>ABCD-EFGH-JKMN</code>, ohne leicht verwechselbare Zeichen wie 0/O oder 1/I). Eltern melden sich über den Eltern-Link mit <strong>Code + Geburtsdatum</strong> an und sehen nur dieses eine Kind.</p>
+    <p><strong>Codes für alle Kinder ohne Code erzeugen</strong>: für neu angelegte oder importierte Kinder. <strong>Neuen Code für angehakte Kinder</strong>: wenn ein Zettel verloren ging oder ein Code in falsche Hände geraten sein kann. Der alte Code gilt dann sofort nicht mehr, auch angemeldete Eltern müssen den neuen eingeben.</p>
+    <p>Die Codes werden <strong>nur einmal</strong> angezeigt (auf dem Server liegt nur ein Prüfwert). Speichere sie direkt: <strong>PDF</strong> = ein Zettel pro Kind (3 pro Seite, zum Ausschneiden), <strong>Excel</strong> = Vorname, Nachname, Code, Link für die Serienmail. Das Geburtsdatum steht bewusst nicht in den Dateien. Die Dateien nur verschlüsselt aufbewahren und nach dem Verteilen löschen. Die Spalte „Eltern-Code“ zeigt, wer schon einen Code hat.</p>
+    <p>Eltern kommen nur hinein, wenn unter „Aktion verwalten“ der Eltern-Zugang freigeschaltet ist.</p>` },
+
   kinder_team_hinweise: { titel: 'Interne Hinweise zu Kindern', modul: 'kinder', adminOnly: false, html: `
     <p>In den Details eines Kindes (Button „Details ▼") können Teamende Vorfälle oder auffälliges Verhalten festhalten — z.B. wenn etwas passiert ist, das für ein Elterngespräch relevant sein könnte, aber die Leitung nicht selbst dabei war. Kategorie wählen, Text eintragen, „+ Speichern".</p>
     <p><strong>Wichtig:</strong> Diese Hinweise sind aktuell ausschließlich für Admin einsehbar — Teamende sehen nach dem Speichern nur eine Bestätigung, nicht die Liste der bisherigen Einträge. Admin kann einzelne Hinweise löschen oder oben im Kinder-Tab alle auf einmal (z.B. zum Saisonende).</p>` },
@@ -21966,7 +22974,7 @@ const ANLEITUNG_DATEN = {
 
   material: { titel: 'Material', modul: 'material', adminOnly: false, html: `<p>Einfache Checkliste zum Abhaken beim Packen. Text eintragen, „+ Hinzufügen", Häkchen zum Abhaken, ✕ zum Löschen.</p>` },
 
-  einkauf: { titel: 'Einkaufsliste', modul: 'einkauf', adminOnly: false, html: `<p>Wie Material, aber mit Datum — Einträge werden automatisch nach Tag gruppiert, heutiger Tag ist rot hervorgehoben.</p>` },
+  einkauf: { titel: 'Einkaufsliste', modul: 'einkauf', adminOnly: false, html: `<p>Wie Material, aber mit Datum — Einträge werden automatisch nach Tag gruppiert, heutiger Tag ist rot hervorgehoben.</p><p>Steht ein Artikel schon offen auf der Liste (egal an welchem Tag), fragt die App vor dem Hinzufügen nach (seit 4.1.0). Groß-/Kleinschreibung und Leerzeichen spielen dabei keine Rolle.</p>` },
 
   verlauf: { titel: 'Verlauf', modul: 'verlauf', adminOnly: true, html: `<p>Das komplette, unbegrenzt aufbewahrte Änderungsprotokoll für Programm/Gruppen/Personal/Material/Einkauf/System. Filterbar nach Person, Bereich und Zeitraum.</p>` },
 
@@ -21984,7 +22992,7 @@ const ANLEITUNG_DATEN = {
     <p>Platz für Ideen, Verbesserungsvorschläge oder Feedback ans Team — für alle sichtbar. Beim Einreichen lässt sich „Anonym einreichen" anhaken: dann steht weder in der Liste noch im Verlauf-Tab der echte Name dabei. Admin kann Einträge als „erledigt" markieren (wandern dann ins Fach unten) oder entfernen.</p>` },
 
   eltern_zugang: { titel: 'Eltern-Zugang (zur Info)', modul: null, adminOnly: false, html: `
-    <p>Eigenständige, schlanke Oberfläche für Eltern (eigenes Passwort) — Nachname + Geburtsdatum finden das Kind. Bei Geschwistern mit gleichem Nachname UND Geburtsdatum erscheint automatisch eine Auswahl der Vornamen, statt einer Sackgasse. Danach: Abmeldung je Tag (nur heute/kommende Tage), Abholberechtigte, Schminken-Erlaubnis, Foto-Erlaubnis je Zweck (Website, Print, Social Media, Öffentlichkeitsarbeit; jeweils Ja/Nein/Keine Angabe), Einwilligung (ohne alle 3 Häkchen kein Speichern — der Datenschutzhinweis lässt sich direkt darüber aufklappen) und aktive Umfragen.</p>
+    <p>Eigenständige, schlanke Oberfläche für Eltern. <strong>Seit 4.0.0:</strong> Jedes Kind hat einen eigenen Zugangscode. Eltern öffnen den Eltern-Link und geben Code + Geburtsdatum ein (kein gemeinsames Passwort, keine Suche nach Namen mehr). Geschwister: nach der Anmeldung „+ weiteres Kind“ und den nächsten Code eingeben; oben lässt sich zwischen den Kindern umschalten. Die Anmeldung bleibt 30 Tage auf dem Gerät, „Abmelden“ löscht sie. Danach: Abmeldung je Tag (nur heute/kommende Tage), Abholberechtigte, Schminken-Erlaubnis, Foto-Erlaubnis je Zweck (Website, Print, Social Media, Öffentlichkeitsarbeit; jeweils Ja/Nein/Keine Angabe), Einwilligung (ohne alle 3 Häkchen kein Speichern — der Datenschutzhinweis lässt sich direkt darüber aufklappen) und aktive Umfragen.</p>
     <p><strong>Pro Aktion einzeln freigeschaltet:</strong> Der Eltern-Zugang funktioniert nur für Aktionen, bei denen Admin unter „Aktion verwalten" die Checkbox „Eltern-Zugang freigeschaltet" aktiviert hat. Neue Aktionen starten dabei immer geschlossen — es gibt keine automatische Freischaltung. Über denselben Bildschirm lässt sich auch der passende Eltern-Link (mit der richtigen Aktion-ID) kopieren, den man an die Eltern weitergibt.</p>` },
 
   rollen: { titel: 'Wer darf was — Übersicht', modul: null, adminOnly: false, html: `
@@ -22020,6 +23028,7 @@ const ANLEITUNG_DATEN = {
     <p>Jede Kachel hat einen eigenen „?"-Hilfe-Knopf.</p>` },
 
   allgemein_info: { titel: 'Allgemein → Infos von der Leitung', modul: null, adminOnly: false, html: `
+    <p><strong>👁 Vorschau für das Team (seit 3.7.0, Leitung):</strong> zeigt eine neue Info so, wie das Team sie sieht, bevor du sie hinzufügst. Die Vorschau speichert und sendet nichts.</p>
     <p>Einseitige Ankündigungen — nur Admin schreibt, alle mit Zugriff auf „Allgemein" lesen mit.</p>` },
 
   allgemein_rueckmeldung: { titel: 'Allgemein → Rückmeldungen ans Team', modul: null, adminOnly: false, html: `
@@ -22038,14 +23047,15 @@ const ANLEITUNG_DATEN = {
     <p>Nur Admin sichtbar: Zugriff auf den aktionsübergreifenden Bereich „Allgemein" wird gezielt pro Person aus der Kartei gewährt — es gibt keine automatische Freischaltung.</p>` },
 
   verwaltung_kalender: { titel: 'Verwaltung → Kalender', modul: null, adminOnly: true, html: `
-    <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau) und offenen <strong>Fristen</strong> (gelb). Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
-    <p>Unter „Als Kalenderdatei exportieren“ findest du die Liste aller Termine zum Anhaken; „Auswahl als Kalenderdatei (.ics) exportieren“ lädt die angehakten Aktionen und Sitzungen für deinen eigenen Kalender herunter (Fristen sind nicht Teil der Datei).</p>` },
+    <p>Ein Monatskalender mit allen <strong>Aktionen</strong> (rot, über alle Tage des Zeitraums), <strong>Sitzungen</strong> (blau), <strong>Ausleihen</strong> (📦 grün, seit 3.3.0, über alle Tage von–bis, ohne stornierte; mit Artikeln, Namen und Status) und offenen <strong>Fristen</strong> (gelb). <strong>Seit 3.4.0:</strong> Mit den Häkchen über dem Raster blendest du Aktionen, Sitzungen, Verleih oder Fristen aus (das Gerät merkt sich die Auswahl). Ein Tipp auf einen Eintrag in der Tagesansicht öffnet die Aktion, das Bearbeiten-Formular der Sitzung oder Frist bzw. springt zur Ausleihe im Verleih. Mit ‹ und › wechselst du den Monat, „Heute“ springt zurück. Tippe auf einen Tag, dann stehen die Termine dieses Tages darunter. Abgesagte Sitzungen und erledigte Fristen werden nicht angezeigt.</p>
+    <p>Unter „Als Kalenderdatei exportieren“ findest du die Liste aller Termine zum Anhaken; „Auswahl als Kalenderdatei (.ics) exportieren“ lädt die angehakten Aktionen und Sitzungen für deinen eigenen Kalender herunter (Fristen und Ausleihen sind nicht Teil der Datei).</p>` },
 
   entwicklung_app: { titel: 'Startmenü → Entwicklung APP', modul: null, adminOnly: true, html: `
     <p>Sammelstelle für alles, was an der App verbessert, ergänzt oder repariert werden soll. <strong>Alle Admins</strong> sehen alle Einträge und dürfen jeden bearbeiten, abhaken und löschen. Teamende und Mitglieder sehen die Kachel nicht.</p>
     <p><strong>Eintragen:</strong> Titel (Pflicht) und Beschreibung (optional), dann „+ Thema eintragen“. Die App merkt sich, wer es wann eingetragen hat. Bitte keine Namen von Kindern, Familien oder Teamenden eintragen.</p>
     <p><strong>Ansichten:</strong> „Alle“, „Offen“ und „Erledigt“, jeweils mit Anzahl. Mit „✓ Erledigt“ wandert ein Thema nach „Erledigt“; mit „↩ Wieder offen“ holst du es zurück.</p>
-    <p><strong>Löschen:</strong> nur über den Knopf „Löschen“ mit Rückfrage. Die App löscht hier <strong>nie automatisch</strong>, auch keine erledigten Themen. Eintragen, Ändern, Abhaken und Löschen stehen im Protokoll (nur der Titel, nie die Beschreibung).</p>` },
+    <p><strong>Löschen:</strong> nur über den Knopf „Löschen“ mit Rückfrage. Die App löscht hier <strong>nie automatisch</strong>, auch keine erledigten Themen. Eintragen, Ändern, Abhaken und Löschen stehen im Protokoll (nur der Titel, nie die Beschreibung).</p>
+    <p><strong>Rückmeldung (seit 3.5.0):</strong> Bei „✓ Erledigt“ öffnet sich ein Feld für eine kurze Rückmeldung (freiwillig). Sie steht danach für alle Admins am Thema. Wer das Thema mit dem persönlichen Konto eingetragen hat, sieht an der Kachel „Entwicklung APP“ die rote Markierung „Neue Rückmeldung“ und bekommt einen neutralen Hinweis aufs Handy (ohne Titel und Text). Die Markierung verschwindet, sobald die Person die Liste geöffnet hat. Wer sein eigenes Thema abhakt, bekommt keine Nachricht.</p>` },
 
   verwaltung_versionen: { titel: 'Verwaltung → Versionsverlauf', modul: null, adminOnly: true, html: `
     <p>Nur für Konten-Verwalter sichtbar. Zeigt für jede Version der App, was sich geändert hat: <strong>Neu</strong> (neue Funktion), <strong>Geändert</strong> (Erweiterung), <strong>Behoben</strong> (Fehler behoben) und <strong>Text</strong> (Texte, Anleitung). Die neueste Version steht oben und ist aufgeklappt.</p>
@@ -22059,7 +23069,9 @@ const ANLEITUNG_DATEN = {
     <p>Überfällige und bald fällige Fristen erscheinen im Hinweisbanner beim Start und als rote Zahl an der Kachel. Anlegen, Ändern, Abhaken und Löschen stehen im Protokoll.</p>` },
 
   verwaltung_email: { titel: 'Verwaltung → E-Mail', modul: null, adminOnly: true, html: `
-    <p>Gruß und Fußzeile, die allen System-Mails automatisch angehängt werden, sowie wiederverwendbare Textbausteine (z.B. „Ausfall wegen Wetter"), die sich beim Bearbeiten einer Aktion per Klick übernehmen lassen.</p>` },
+    <p>Gruß und Fußzeile, die allen System-Mails automatisch angehängt werden, sowie wiederverwendbare Textbausteine (z.B. „Ausfall wegen Wetter"), die sich beim Bearbeiten einer Aktion per Klick übernehmen lassen.</p>
+    <p><strong>E-Mail an Personen schreiben (seit 3.10.0):</strong> Empfänger auswählen (Schnellauswahl Alle Teamenden, Alle Mitglieder, Vorstand oder einzeln mit Suche), Betreff und Text eingeben, optional eine Vorlage einfügen und bis zu 3 Anhänge (zusammen 8 MB; PDF, Word, Excel, JPG, PNG) dazulegen. Erreichbar sind Teamende mit Adresse <em>und</em> Häkchen „Benachrichtigungen“ und Mitglieder mit Adresse; die anderen stehen grau in der Liste. Jede Person bekommt eine eigene Mail. Anhänge werden nicht gespeichert. Im Protokoll steht nur die Zahl der Empfänger, nicht Betreff oder Text. Bitte keine Daten von Kindern oder Familien.</p>
+    <p><strong>Sitzungen:</strong> Beim Versand von Einladung bzw. Protokoll fragt die App, ob das hochgeladene PDF angehängt werden soll.</p>` },
 
   loeschfristen: { titel: 'Verwaltung → Löschfristen', modul: null, adminOnly: true, html: `
     <p>Zwei getrennt einstellbare Fristen — Kinderdaten (kurze Aufbewahrung empfohlen) und Personal-Gehaltsdaten (steuerrechtlich i.d.R. 6–10 Jahre Pflicht). Jede Frist ist in <strong>Jahren und zusätzlich in Monaten</strong> einstellbar (z.B. „1 Jahr 6 Monate").</p>
@@ -22079,7 +23091,8 @@ const ANLEITUNG_DATEN = {
     <p>Verwaltung von Material/Geräten, die regelmäßig verliehen werden (z.B. Zelte, Kocher). Anfragen laufen bewusst weiterhin persönlich/telefonisch — die App verwaltet nur, sie nimmt keine Anfragen entgegen.</p>
     <p><strong>Artikel-Preise:</strong> pro Artikel lassen sich zwei optionale Preise pro Stück hinterlegen — normaler Satz und reduzierter Satz (z.B. für befreundete Vereine). Im Ausleihe-Formular berechnet „🧮 Gebühr aus Artikel-Preisen berechnen" daraus automatisch die Gesamt-Leihgebühr (Summe aus Preis × Anzahl über alle Positionen, je nach Häkchen „Befreundeter Verein"), bleibt danach aber ganz normal manuell überschreibbar. Artikel ohne hinterlegten Preis werden bei der Berechnung übersprungen und aufgelistet, statt die Berechnung zu verweigern.</p>
     <p><strong>Ausleihen:</strong> mehrere Artikel gleichzeitig möglich, Zeitraum, Status (angefragt → ausgeliehen → zurückgegeben/storniert), Kaution und optionale, nicht rückerstattbare Leihgebühr, interne Notiz (getrennt von der Rückgabe-Notiz). Beim Umschalten auf „Zurückgegeben" öffnet sich automatisch ein Panel für den Zustand (Neuwertig/Gut/Gebraucht/Beschädigt/Defekt).</p>
-    <p><strong>Leihvertrag:</strong> als PDF exportierbar, mehrere Ausleihen desselben Entleihers lassen sich zusammenfassen. „✍️ Digital unterschreiben" öffnet ein Signatur-Pad für Entleiher/Verleiher (Pflicht) und optional Erziehungsberechtigte; die Unterschriften werden in die PDF eingebettet und bei erneutem Export automatisch wiederverwendet. Der unterschriebene Vertrag lässt sich zusätzlich direkt per E-Mail versenden.</p>` },
+    <p><strong>Leihvertrag:</strong> als PDF exportierbar, mehrere Ausleihen desselben Entleihers lassen sich zusammenfassen. „✍️ Digital unterschreiben" öffnet ein Signatur-Pad für Entleiher/Verleiher (Pflicht) und optional Erziehungsberechtigte; die Unterschriften werden in die PDF eingebettet und bei erneutem Export automatisch wiederverwendet. Der unterschriebene Vertrag lässt sich zusätzlich direkt per E-Mail versenden.</p>
+    <p><strong>Zentrale JW-Adresse (seit 3.3.0):</strong> Oben im Verleih steht die Adresse, an die jeder vollständig unterschriebene Leihvertrag automatisch als Kopie geht, auch ohne Häkchen für die ausleihende Person. Die ausleihende Person sieht diese Adresse nicht (Blindkopie). Ist keine Adresse hinterlegt, geht keine Kopie raus. Ändern dürfen nur Konten-Verwalter; die App fragt dabei das Passwort noch einmal ab, schreibt die Änderung ins Protokoll und informiert alle Admins per Mail. Bei „📧 per E-Mail senden“ geht die Kopie nur mit, wenn sie für diesen Vertrag noch nicht verschickt wurde; nach einer neuen Unterschrift geht sie erneut.</p>` },
 
   sitzungen: { titel: 'Verwaltung → Sitzungen', modul: null, adminOnly: true, html: `
     <p>Sitzungen/Treffen planen und zwei Personengruppen dazu einladen: <strong>Teamende</strong> (bestehende Kartei) und <strong>Mitglieder</strong> — eine eigene Personengruppe (z.B. Vereinsmitglieder ohne Team-Rolle) mit eigenem Passwort + PIN.</p>
@@ -22107,7 +23120,7 @@ const ANLEITUNG_DATEN = {
     <p><strong>Mehrere Rollen?</strong> Wer z. B. Leitung und Teamende ist, wählt oben rechts unter „Ansicht" zwischen Leitung, Team und Mitglieder. Die App lädt dann neu, eine zweite Anmeldung ist nicht nötig. Die gewählte Ansicht merkt sich das Gerät.</p>
     <p><strong>Passwort vergessen?</strong> Die Leitung setzt es in „Verwaltung → Personen" zurück und gibt dir ein neues Einmalpasswort. Nach mehreren falschen Passwörtern wartet die Anmeldung erst 15 Minuten, bei Wiederholung 1, 4 und höchstens 24 Stunden; eine Dauersperre gibt es nicht. Das Zurücksetzen durch die Leitung hebt die Wartezeit auf.</p>
     <p><strong>Mein Konto:</strong> Teamende und Mitglieder finden „👤 Mein Konto" auf ihrer Startseite (Passwort ändern, andere Geräte abmelden), die Leitung in der Verwaltung.</p>
-    <p><strong>Eltern:</strong> Link vom Jugendwerk und das Passwort der Aktion, dann Nachname + Geburtsdatum des Kindes. Teamende und Mitglieder melden sich nur noch mit Anmeldename und eigenem Passwort an; die gemeinsamen Team- und Mitglieder-Passwörter gibt es nicht mehr.</p>` },
+    <p><strong>Eltern:</strong> Link vom Jugendwerk, dann den Code vom Zettel und das Geburtsdatum des Kindes (seit 4.0.0; das gemeinsame Eltern-Passwort gibt es nicht mehr). Teamende und Mitglieder melden sich nur noch mit Anmeldename und eigenem Passwort an; die gemeinsamen Team- und Mitglieder-Passwörter gibt es nicht mehr.</p>` },
 
   datenschutzhinweis: { titel: 'Datenschutzhinweis beim ersten Anmelden', modul: null, adminOnly: false, html: `
     <p>Nach dem ersten Anmelden erscheint für jede Rolle ein Datenschutzhinweis (drei Texte: Eltern, Team/Mitglieder, Leitung), der einmal mit „Zur Kenntnis genommen" bestätigt wird. Rechtlich ist das eine Information nach Art. 13 DSGVO, keine Einwilligung.</p>
@@ -22122,6 +23135,7 @@ const ANLEITUNG_DATEN = {
   verwaltung_oberaktionen: { titel: 'Verwaltung → Oberaktionen', modul: null, adminOnly: true, html: `
     <p>Eine Oberaktion bündelt zusammenhängende Aktionen und Termine unter einem Thema (z.B. „Vorbereitung Ferienspiele 2027" mit den monatlichen Gruppentreffen). Anlegen, dann Aktionen zuordnen — oder in der Aktion unter „Aktion verwalten → Grunddaten → Oberaktion". Eine Aktion gehört zu höchstens einer Oberaktion. In der Aktionsliste stehen zugeordnete Aktionen als hervorgehobene, aufklappbare Karte „🗂 Name" mit Anzahl; Teamende sehen dieselbe Bündelung auf „Deine Aktionen". Die Rechte bleiben pro Aktion — eine Oberaktion gibt keine Zugriffsrechte.</p>
     <p><strong>Anwesenheit:</strong> bei einem Termin „Anwesenheit" anklicken, Anwesende abhaken, speichern (nicht angehakt = abwesend). <strong>Ampel:</strong> pro Oberaktion einstellbar nach Anzahl oder Prozent (Grün/Gelb/Rot) oder ausschaltbar; gezählt werden nur erfasste Termine, bei denen die Person auf der Liste stand. Die Ampel sehen nur Admins.</p>
+    <p><strong>Aktionen nur für ausgewählte Personen:</strong> In der Anwesenheitsliste stehen nur die Ausgewählten. Alle anderen zählen für diesen Termin nicht. War jemand trotzdem da, „Alle Personen der Kartei anzeigen“ anhaken und die Person als anwesend abhaken – sie zählt dann positiv. Wird jemand aus der Auswahl genommen, fällt seine Fehlzeit bei diesem Termin weg (seit 3.8.0).</p>
     <p><strong>Wichtig:</strong> Mit dem Abschluss einer Oberaktion werden alle Anwesenheitsdaten und die Ampel unwiderruflich gelöscht (Aktionen und Termine bleiben). Dasselbe gilt, wenn eine Aktion aus der Oberaktion gelöst oder die Oberaktion gelöscht wird.</p>` },
 
   verwaltung_konten: { titel: 'Verwaltung → Mein Konto & Admin-Konten', modul: null, adminOnly: true, html: `
@@ -22160,9 +23174,12 @@ const ANLEITUNG_DATEN = {
     <p>Bitte schreibe <strong>keine Namen</strong> von Kindern, Eltern oder Kolleg:innen und keine Telefonnummern oder E-Mail-Adressen. Die App warnt dich, wenn sie so etwas findet. Beschreibe die Situation, nicht die Person.</p>
     <p><strong>Wichtig:</strong> Eine Meldung ist kein Notruf und wird nicht sofort gelesen. Bei akuter Gefahr zuerst 112 oder 110, dann die Leitung anrufen. Bei Verdacht auf Gefährdung eines Kindes gelten die Abläufe unter „Sicherheit &amp; Notfall"; dokumentiert wird mit dem Dokumentationsbogen Kinderschutz, nicht hier.</p>` },
   verwaltung_meldungen: { titel: 'Verwaltung → Meldungen', modul: null, adminOnly: true, html: `
-    <p>Hier liest die Leitung die Meldungen der Teamenden. Alle Admins sehen alles. Das rote Zählerzeichen an der Kachel zeigt neue Meldungen.</p>
+    <p>Hier liest die Leitung die Meldungen der Teamenden und der Admins. Alle Admins sehen alles. Das rote Zählerzeichen an der Kachel zeigt neue Meldungen.</p>
+    <p><strong>Selbst melden (seit 3.2.0):</strong> Mit „📣 Selbst etwas melden" nutzt du als Admin dieselbe Maske wie die Teamenden, anonym oder mit Namen, mit „Meine Meldungen". Geht nur mit persönlichem Konto. Anonym heißt: Die App speichert keinen Absender. Bei nur vier Admins können die anderen aber oft ahnen, von wem eine Meldung kommt.</p>
+    <p><strong>Priorität (seit 3.2.0):</strong> Beim Bearbeiten stufst du eine Meldung als hoch, mittel oder niedrig ein; neue Meldungen sind „nicht eingestuft". Die Liste sortiert innerhalb des Status nach Priorität (hoch oben) und lässt sich danach filtern. Offene Meldungen mit hoher Priorität stehen im gelben Hinweisbanner. Teamende sehen die Priorität nie.</p>
     <p><strong>Anonyme Meldungen</strong> haben keinen Absender und keinen Rückkanal. Bitte nicht versuchen, ihn herauszufinden, und nichts weitergeben, was auf eine Person schließt. Beschlüsse gern im Team bekanntgeben (zum Beispiel unter Sicherheit &amp; Notfall), ohne auf die Meldung zu verweisen.</p>
     <p><strong>Bearbeiten</strong>: Status (neu, in Bearbeitung, erledigt), interne Notiz und, nur bei Meldungen mit Namen, eine Antwort an die Verfasserin oder den Verfasser. Änderungen und Löschen stehen im Protokoll (ohne Meldungstext), das Lesen nicht.</p>
+    <p><strong>👁 Vorschau für das Team (seit 3.6.0)</strong>: Bei Meldungen mit Namen zeigt der Knopf unter der Antwort, wie die Person die Meldung unter „Meine Meldungen" sieht (Status, Antwort, Markierung „Neue Antwort"), auch vor dem Speichern. Priorität und interne Notiz sieht sie nie.</p>
     <p>Bei Verdacht auf Gefährdung eines Kindes: Ablauf unter „Sicherheit &amp; Notfall" und Dokumentationsbogen Kinderschutz. Die App ist keine Fallablage.</p>` },
   verwaltung_risikoanalyse: { titel: 'Verwaltung → Risikoanalyse', modul: null, adminOnly: true, html: `
     <p>Digitale Fassung der Risiko- und Potenzialanalyse aus dem Kinderschutzkonzept. Sie betrachtet <strong>Strukturen, nicht Personen</strong>: bitte keine Namen von Kindern oder Teamenden eintragen. Nur die Leitung sieht sie.</p>
@@ -22173,19 +23190,20 @@ const ANLEITUNG_DATEN = {
   verwaltung_massnahmen: { titel: 'Verwaltung → Maßnahmenplan', modul: null, adminOnly: true, html: `
     <p>Hier hält die Leitung fest, was aus Meldungen, Risiken und Erkenntnissen folgt: Titel, Beschreibung, Zuständigkeit (Name oder Rolle), Fälligkeit, Status. Überfällige Maßnahmen sind rot markiert und erscheinen im Hinweisbanner beim Start und in der Verwaltung.</p>
     <p>In einer Meldung gibt es „🛠️ Maßnahme daraus anlegen". Die Verknüpfung sieht nur die Leitung.</p>
-    <p><strong>Rückmeldung ans Team</strong>: Mit Haken und Kurztext erscheint die Maßnahme für Teamende unter „Das haben wir verbessert". Der Text sollte keinen Bezug zu einer einzelnen Meldung erkennen lassen, damit auch anonyme Melder sehen, dass etwas passiert.</p>
+    <p><strong>Rückmeldung ans Team</strong>: Mit Haken und Kurztext erscheint die Maßnahme für Teamende unter „Das haben wir verbessert". Der Text sollte keinen Bezug zu einer einzelnen Meldung erkennen lassen, damit auch anonyme Melder sehen, dass etwas passiert. Mit „👁 Vorschau für das Team" (seit 3.6.0) siehst du die Rückmeldung so, wie das Team sie sieht, auch vor dem Speichern.</p>
     <p>Keine Namen von Kindern oder Teamenden eintragen. Speichern und Löschen stehen im Protokoll.</p>` },
   verwaltung_infothek: { titel: 'Verwaltung → Sicherheit & Notfall', modul: null, adminOnly: true, html: `
     <p>Hier pflegst du die Seiten für das Team: Notfall-Karte, Kontakte, Abläufe, Checklisten, Verhaltenskodex, Info. Das Team sieht nur <strong>freigegebene</strong> Seiten; <strong>Entwürfe</strong> sieht nur die Leitung. Alle mitgelieferten Seiten starten als Entwurf.</p>
     <p><strong>Bearbeiten</strong>: Kategorie, Titel, Text, Reihenfolge, „Pflicht" (Teamende müssen bestätigen). Ändert sich Titel oder Text, zählt die Fassung hoch und alle müssen erneut bestätigen. Vor dem Freigeben alle [eckigen Klammern] ausfüllen; die App warnt dich dabei.</p>
     <p><strong>Wer?</strong> zeigt namentlich, wer die aktuelle Fassung bestätigt hat und wer noch offen ist. <strong>Vorschau</strong> zeigt die Ansicht des Teams.</p>
+    <p><strong>👁 Vorschau für das Team (seit 3.6.0)</strong>: Im Bearbeiten-Formular einer Seite und unter dem Krisenmodus-Text zeigt der Knopf genau diese Seite bzw. das Banner so, wie Teamende es sehen, auch bevor du speicherst oder einschaltest. Die Vorschau speichert und sendet nichts; Knöpfe und Nummern darin sind nur Attrappen.</p>
     <p>Keine Namen von Kindern oder Teamenden in die Seiten schreiben. Änderungen stehen im Protokoll.</p>
     <p><strong>🚨 Krisenmodus</strong> (oben auf dieser Seite): Kurztext eintragen und einschalten, dann sehen alle Teamenden ein rotes Banner (auch offline mit Stand-Hinweis). Mit „Beenden" verschwindet es. Das Ein- und Ausschalten steht im Protokoll.</p>` }
 };
 
 const ANLEITUNG_REIHENFOLGE = [
   'start','programm','gruppen','gruppen_personalbedarf','personal',
-  'kinder_uebersicht','kinder_anlegen','kinder_wochen_gruppen','kinder_tagesuebersicht','kinder_foto_import','kinder_team_hinweise','kinder_export','kinder_aktionsprotokoll',
+  'kinder_uebersicht','kinder_anlegen','kinder_wochen_gruppen','kinder_tagesuebersicht','kinder_foto_import','kinder_eltern_codes','kinder_team_hinweise','kinder_export','kinder_aktionsprotokoll',
   'umfragen','feedback','aufgaben','verfuegbarkeit','hinweise','laeusekontrolle','material','einkauf','verlauf','dienste','todo','wuensche',
   'startmenu_aktionen','startmenu_allgemein','startmenu_verwaltung','team_startseite',
   'team_benachrichtigung','allgemein_info','allgemein_rueckmeldung','allgemein_termine','allgemein_zugriff',
@@ -22294,7 +23312,7 @@ document.addEventListener('click', (e)=>{
 // Der Service Worker schickt nur ein Kürzel (frist, sitzung, einladung, aktion, meldung, antwort, glocke):
 // entweder per Nachricht an die offene App oder als ?ziel=... beim Start. Die App merkt es sich, bis die Person
 // angemeldet ist, und öffnet dann je nach Rolle die passende Seite. Unbekannte Kürzel werden ignoriert.
-var PUSH_ZIEL_ERLAUBT = ['frist','sitzung','einladung','aktion','meldung','antwort','glocke'];
+var PUSH_ZIEL_ERLAUBT = ['frist','sitzung','einladung','aktion','meldung','antwort','glocke','entwicklung'];
 function pushZielMerken(z){
   z = String(z || '');
   if(PUSH_ZIEL_ERLAUBT.indexOf(z) < 0) return;
@@ -22306,6 +23324,7 @@ function pushZielAnwenden(){
   if(!z || !appEntsperrt) return;
   var klick = function(id){ var el = document.getElementById(id); if(el) el.click(); };
   try{
+    if(userRole === 'admin' && z === 'entwicklung'){ pushZielOffen = ''; zeigeStartEntwicklung(); return; }
     if(userRole === 'admin'){
       var kachel = { frist:'vwKachelFristen', sitzung:'vwKachelSitzungen', einladung:'vwKachelSitzungen', aktion:'vwKachelKalender', meldung:'vwKachelMeldungen' }[z];
       if(!kachel) { pushZielOffen = ''; return; }
